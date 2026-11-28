@@ -32,6 +32,7 @@ from qualachat.contracts import (
     IntentPlan,
     SessionContext,
 )
+from qualachat.observability import log_provider_attempt
 
 load_dotenv()
 
@@ -365,6 +366,7 @@ class GeminiIntentAdapter:
             raise ValueError("model no puede estar vacío")
         self.model = selected_model.strip()
         self.timeout_seconds = timeout_seconds
+        self._execution_id: str | None = None
 
         if client is not None:
             self._client = client
@@ -389,6 +391,10 @@ class GeminiIntentAdapter:
                 "No se pudo inicializar el proveedor Gemini con la configuración disponible."
             ) from None
 
+    def set_execution_id(self, execution_id: str | None) -> None:
+        """Attach an opaque trace ID without adding it to the provider payload."""
+        self._execution_id = execution_id
+
     def plan_intent(
         self,
         question: str,
@@ -411,6 +417,7 @@ class GeminiIntentAdapter:
             response_schema=IntentPlan,
             response_label="intención",
             max_output_tokens=800,
+            method="plan_intent",
         )
 
     def synthesize_evidence(
@@ -473,6 +480,7 @@ class GeminiIntentAdapter:
             response_schema=ExplanationDraft,
             response_label="síntesis de evidencia",
             max_output_tokens=4000,
+            method="synthesize_evidence",
         )
 
     def choose_action(self, payload: Mapping[str, Any]) -> AgentAction:
@@ -482,6 +490,7 @@ class GeminiIntentAdapter:
             response_schema=AgentAction,
             response_label="decisión de análisis",
             max_output_tokens=2500,
+            method="choose_action",
         )
 
     def _generate_structured_response(
@@ -492,6 +501,7 @@ class GeminiIntentAdapter:
         response_schema: type[_ResponseT],
         response_label: str,
         max_output_tokens: int,
+        method: str,
     ) -> _ResponseT:
         try:
             prompt = json.dumps(payload, ensure_ascii=False, default=str, allow_nan=False)
@@ -513,18 +523,31 @@ class GeminiIntentAdapter:
         attempts = 0
         while attempts < MAX_PROVIDER_ATTEMPTS:
             attempts += 1
+            attempt_started = time.perf_counter()
             try:
                 response = self._client.models.generate_content(
                     model=self.model,
                     contents=prompt,
                     config=config,
                 )
+                log_provider_attempt(
+                    execution_id=self._execution_id, provider=self.provider, model=self.model,
+                    method=method, duration_ms=(time.perf_counter() - attempt_started) * 1000,
+                    status="succeeded",
+                )
                 break
             except Exception as exc:
                 # Provider diagnostics and request contents are deliberately hidden.
                 status_code = _exception_status_code(exc)
                 error_kind = _provider_error_kind(exc, status_code)
-                if error_kind is ErrorKind.TRANSIENT and attempts < MAX_PROVIDER_ATTEMPTS:
+                will_retry = error_kind is ErrorKind.TRANSIENT and attempts < MAX_PROVIDER_ATTEMPTS
+                log_provider_attempt(
+                    execution_id=self._execution_id, provider=self.provider, model=self.model,
+                    method=method, duration_ms=(time.perf_counter() - attempt_started) * 1000,
+                    status="retried" if will_retry else "failed",
+                    error_kind=error_kind.value, error_status=status_code,
+                )
+                if will_retry:
                     time.sleep(RETRY_BACKOFF_SECONDS * attempts)
                     continue
                 raise LLMServiceError(
@@ -689,6 +712,10 @@ class ResilientIntentAdapter:
     def model(self) -> str:
         return self._active_adapter.model
 
+    def set_execution_id(self, execution_id: str | None) -> None:
+        self._primary.set_execution_id(execution_id)
+        self._active_adapter.set_execution_id(execution_id)
+
     def plan_intent(
         self,
         question: str,
@@ -742,6 +769,9 @@ class ResilientIntentAdapter:
             raise primary_failure from None
 
         self._active_adapter = fallback
+        bind_trace = getattr(fallback, "set_execution_id", None)
+        if callable(bind_trace):
+            bind_trace(getattr(self._primary, "_execution_id", None))
         try:
             return getattr(fallback, method)(*args, **kwargs)
         except LLMServiceError as fallback_error:

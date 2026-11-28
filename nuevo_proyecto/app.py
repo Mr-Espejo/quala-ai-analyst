@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from dataclasses import replace
+
 import streamlit as st
 
 from qualachat.bootstrap import ensure_ready
@@ -133,8 +135,20 @@ if prompt or retry_requested:
             st.session_state.qualachat_context = response.context
         if retry_requested and not prompt:
             previous = st.session_state.qualachat_messages[-1]["response"]
-            if previous.status is not ResponseStatus.PARTIAL or response.status is not ResponseStatus.ERROR:
-                st.session_state.qualachat_messages[-1]["response"] = response
+            if previous.status is ResponseStatus.PARTIAL and response.status is ResponseStatus.ERROR:
+                # A failed retry must leave the earlier deterministic tables visible,
+                # while surfacing the latest safe provider error beside them.
+                response = replace(
+                    previous,
+                    error_message=response.error_message or previous.error_message,
+                    provider_error_status=response.provider_error_status,
+                    execution_id=response.execution_id or previous.execution_id,
+                    provider=response.provider or previous.provider,
+                    model=response.model or previous.model,
+                    duration_ms=response.duration_ms,
+                    completed_at_utc=response.completed_at_utc or previous.completed_at_utc,
+                )
+            st.session_state.qualachat_messages[-1]["response"] = response
         else:
             st.session_state.qualachat_messages.append({"role": "assistant", "response": response})
         if response.status in (ResponseStatus.ERROR, ResponseStatus.PARTIAL):

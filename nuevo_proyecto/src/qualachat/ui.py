@@ -133,6 +133,10 @@ def render_response(response: AssistantResponse) -> None:
         st.markdown(response.summary)
         if response.status is ResponseStatus.PARTIAL:
             st.info("Resultado parcial: el cálculo determinista está disponible, pero la explicación documental no se completó.")
+            if response.error_message:
+                st.warning(response.error_message)
+            if response.provider_error_status in {401, 403}:
+                st.caption("Revisa la credencial en el archivo .env e inicia el chat con scripts/run_chat.py.")
 
     if response.analysis is not None:
         _analysis_table(response)

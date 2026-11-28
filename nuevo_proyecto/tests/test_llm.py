@@ -32,7 +32,7 @@ from qualachat.llm import (
     ResilientIntentAdapter,
 )
 from qualachat import llm
-from qualachat.observability import log_execution_trace
+from qualachat.observability import log_execution_trace, log_provider_attempt, log_stage_trace
 
 
 def _plan_json(**overrides: object) -> str:
@@ -504,8 +504,12 @@ def test_invalid_model_output_is_not_retried_or_fallback_eligible() -> None:
     assert fallback_calls == 0
 
 
-def test_execution_trace_logs_only_allowlisted_metadata(caplog: pytest.LogCaptureFixture) -> None:
+def test_execution_trace_logs_only_allowlisted_metadata(
+    caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch, tmp_path,
+) -> None:
     caplog.set_level(logging.INFO, logger="qualachat.execution")
+    trace_path = tmp_path / "chat_events.jsonl"
+    monkeypatch.setenv("QUALACHAT_TRACE_PATH", str(trace_path))
 
     log_execution_trace(
         execution_id="trace-123456",
@@ -523,6 +527,7 @@ def test_execution_trace_logs_only_allowlisted_metadata(caplog: pytest.LogCaptur
     record = caplog.records[0].execution_trace
     assert record == {
         "event": "execution_trace",
+        "recorded_at_utc": record["recorded_at_utc"],
         "execution_id": "trace-123456",
         "provider": "Gemini",
         "model": "unknown",
@@ -535,6 +540,36 @@ def test_execution_trace_logs_only_allowlisted_metadata(caplog: pytest.LogCaptur
     }
     assert "api_key" not in caplog.text
     assert "private evidence text" not in caplog.text
+    saved = json.loads(trace_path.read_text(encoding="utf-8"))
+    assert saved == record
+
+
+def test_persistent_stage_and_retry_events_exclude_sensitive_content(
+    monkeypatch: pytest.MonkeyPatch, tmp_path,
+) -> None:
+    trace_path = tmp_path / "private" / "chat_events.jsonl"
+    monkeypatch.setenv("QUALACHAT_TRACE_PATH", str(trace_path))
+    log_provider_attempt(
+        execution_id="trace-123456", provider="Kie.ai", model="gemini-3-8-flash-openai",
+        method="choose_action", duration_ms=12.8, status="retried",
+        error_kind="transient", error_status=503,
+    )
+    log_stage_trace(
+        execution_id="trace-123456", stage="tool_call", status="failed", duration_ms=7,
+        provider="Kie.ai", model="gemini-3-8-flash-openai", action="read_source",
+        error_kind="unknown",
+    )
+
+    lines = [json.loads(line) for line in trace_path.read_text(encoding="utf-8").splitlines()]
+    assert [line["event"] for line in lines] == ["provider_attempt", "stage_trace"]
+    assert lines[0]["status"] == "retried"
+    assert lines[0]["error_status"] == 503
+    assert lines[1]["action"] == "read_source"
+    serialized = trace_path.read_text(encoding="utf-8")
+    assert "question text" not in serialized
+    assert "answer text" not in serialized
+    assert "document extract" not in serialized
+    assert "api_key" not in serialized
 
 
 @pytest.mark.parametrize(

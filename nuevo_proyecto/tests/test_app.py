@@ -269,6 +269,46 @@ def test_streamlit_shows_progress_and_partial_analysis_before_final_answer(monke
     assert app.session_state.qualachat_messages[-1]["response"].status is ResponseStatus.ANSWERED
 
 
+def test_failed_retry_keeps_partial_tables_and_surfaces_provider_error(monkeypatch):
+    calls = 0
+
+    def fake_ask(self, question, *, context=None, on_progress=None):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            return AssistantResponse(
+                status=ResponseStatus.PARTIAL,
+                question=question,
+                summary="Se conservan los cálculos oficiales.",
+                analysis=rank_regions(self.database),
+            )
+        return AssistantResponse(
+            status=ResponseStatus.ERROR,
+            question=question,
+            summary="No se pudo completar la consulta.",
+            error_message="El proveedor respondió temporalmente (HTTP 504). Puedes reintentar.",
+            provider_error_status=504,
+        )
+
+    monkeypatch.setattr(AssistantService, "ask", fake_ask)
+    app = AppTest.from_file(str(PROJECT / "app.py"), default_timeout=30).run()
+    app.chat_input[0].set_value("Contrasta el reporte con el CSV").run()
+    assert not app.exception
+    assert app.session_state.qualachat_messages[-1]["response"].status is ResponseStatus.PARTIAL
+
+    next(button for button in app.button if button.label == "Reintentar última pregunta").click().run()
+
+    assert not app.exception
+    response = app.session_state.qualachat_messages[-1]["response"]
+    assert response.status is ResponseStatus.PARTIAL
+    assert response.analysis is not None
+    assert response.provider_error_status == 504
+    assert "HTTP 504" in response.error_message
+    assert any("HTTP 504" in item.value for item in app.warning)
+    assert any("Resultado parcial" in item.value for item in app.info)
+    assert len(app.dataframe) >= 1
+
+
 def test_streamlit_charts_comparison_result_from_backend_rows(monkeypatch):
     def fake_ask(self, question, *, context=None, on_progress=None):
         return AssistantResponse(

@@ -7,11 +7,13 @@ from decimal import Decimal
 from time import perf_counter
 import re
 import sqlite3
+from uuid import uuid4
 
 from qualachat.analytics import ComparisonResult, QueryValidationError, rank_regions
 from qualachat.agents.protocol import AgentExplanation
 from qualachat.contracts import EvidenceTopic, Metric, SessionContext
 from qualachat.llm import ErrorKind, LLMError, LLMServiceError
+from qualachat.observability import log_execution_trace, log_stage_trace
 from qualachat.service import (
     AssistantResponse,
     ProgressStage,
@@ -99,6 +101,7 @@ def run_agent(
 ) -> AssistantResponse:
     question = question.strip()
     started = perf_counter()
+    execution_id = uuid4().hex
     observations = []
     results = {}
     evidence = {}
@@ -110,7 +113,9 @@ def run_agent(
     earlier = context.recent_analysis if context else []
     displayed = None
 
-    def respond(status, summary, *, claims=None, citation_checks=(), error=None, code=None):
+    def respond(
+        status, summary, *, claims=None, citation_checks=(), error=None, code=None, error_kind=None,
+    ):
         selected_ids = displayed if displayed is not None else list(results)
         comparisons = [results[item] for item in selected_ids]
         warnings = tuple(dict.fromkeys(
@@ -132,7 +137,7 @@ def run_agent(
                     "question": question[:1000], "summary": summary[:1500], "sales": sales_history[-3:],
                 }][-3:],
             )
-        return AssistantResponse(
+        response = AssistantResponse(
             status=status, question=question, summary=summary,
             analysis=comparisons[0] if comparisons else None,
             additional_analyses=tuple(comparisons[1:]),
@@ -143,9 +148,49 @@ def run_agent(
             out_of_scope_reason=summary if status is ResponseStatus.OUT_OF_SCOPE else None,
             error_message=error, provider_error_status=code,
             provider=getattr(adapter, "provider", None), model=getattr(adapter, "model", None),
+            execution_id=execution_id,
             duration_ms=round((perf_counter() - started) * 1000),
             completed_at_utc=datetime.now(timezone.utc).isoformat(timespec="seconds"),
         )
+        operation_names = {
+            "query_sales": "compare_periods",
+            "search_sources": "search_documents",
+            "read_source": "search_documents",
+            "compare_report": "compare_report",
+        }
+        operations = tuple(dict.fromkeys(
+            operation_names[step] for step in tool_steps if step in operation_names
+        ))
+        try:
+            log_execution_trace(
+                execution_id=execution_id,
+                provider=response.provider,
+                model=response.model,
+                duration_ms=response.duration_ms,
+                result=status.value,
+                error_kind=getattr(error_kind, "value", error_kind),
+                error_status=code,
+                operation=operations or None,
+                evidence_refs=tuple(evidence),
+            )
+            log_stage_trace(
+                execution_id=execution_id,
+                stage="complete",
+                status=(
+                    "partial" if status is ResponseStatus.PARTIAL
+                    else "failed" if status is ResponseStatus.ERROR
+                    else "completed"
+                ),
+                duration_ms=response.duration_ms,
+                provider=response.provider,
+                model=response.model,
+                error_kind=getattr(error_kind, "value", error_kind),
+                error_status=code,
+            )
+        except Exception:
+            # Observability must never change an answer or a recoverable partial.
+            pass
+        return response
 
     if not question:
         return respond(ResponseStatus.CLARIFICATION, "Escribe una pregunta para iniciar el análisis.")
@@ -154,7 +199,11 @@ def run_agent(
     repaired_output = False
     try:
         adapter = service.llm if service.llm is not None else adapter_factory()
+        bind_execution = getattr(adapter, "set_execution_id", None)
+        if callable(bind_execution):
+            bind_execution(execution_id)
         for step in range(MAX_TOOL_CALLS + 1):
+            decision_started = perf_counter()
             try:
                 decision = adapter.choose_action({
                     "question": question, "recent_conversation": earlier,
@@ -162,6 +211,15 @@ def run_agent(
                     "tool_results": observations, "budget_remaining": MAX_TOOL_CALLS - step,
                 })
             except LLMServiceError as exc:
+                log_stage_trace(
+                    execution_id=execution_id,
+                    stage="validate" if exc.error_kind is ErrorKind.INVALID_OUTPUT else "interpret",
+                    status="failed",
+                    duration_ms=(perf_counter() - decision_started) * 1000,
+                    provider=getattr(adapter, "provider", None), model=getattr(adapter, "model", None),
+                    error_kind=getattr(getattr(exc, "error_kind", None), "value", "invalid_output"),
+                    error_status=getattr(exc, "status_code", None),
+                )
                 if exc.error_kind is not ErrorKind.INVALID_OUTPUT or repaired_output or step == MAX_TOOL_CALLS:
                     raise
                 repaired_output = True
@@ -184,6 +242,12 @@ def run_agent(
                 raw_summary = re.sub(r"\bT[12]\b|\b2026\b", "", raw_summary)
                 known_numbers = _summary_numbers(" ".join(numeric_references.values()))
                 if not cited_refs <= references.keys() or not _summary_numbers(raw_summary) <= known_numbers:
+                    log_stage_trace(
+                        execution_id=execution_id, stage="validate", status="failed",
+                        duration_ms=(perf_counter() - decision_started) * 1000,
+                        provider=getattr(adapter, "provider", None), model=getattr(adapter, "model", None),
+                        action="answer", error_kind="invalid_output",
+                    )
                     observations.append({"notice": "Reformula el resumen usando únicamente las referencias marcadas en los resultados."})
                     continue
                 claims = AgentExplanation(claims=decision.claims) if decision.claims else None
@@ -191,6 +255,12 @@ def run_agent(
                 if claims is not None:
                     error, checks = _claim_validation_error(claims, tuple(evidence.values()))
                     if error:
+                        log_stage_trace(
+                            execution_id=execution_id, stage="validate", status="failed",
+                            duration_ms=(perf_counter() - decision_started) * 1000,
+                            provider=getattr(adapter, "provider", None), model=getattr(adapter, "model", None),
+                            action="answer", error_kind="invalid_output",
+                        )
                         observations.append({"notice": "Revisa que cada cita recuperada respalde el tema de su afirmación."})
                         continue
                     if any(
@@ -199,18 +269,36 @@ def run_agent(
                         )
                         for claim in claims.claims
                     ):
+                        log_stage_trace(
+                            execution_id=execution_id, stage="validate", status="failed",
+                            duration_ms=(perf_counter() - decision_started) * 1000,
+                            provider=getattr(adapter, "provider", None), model=getattr(adapter, "model", None),
+                            action="answer", error_kind="invalid_output",
+                        )
                         observations.append({"notice": "Quita las cifras que no aparecen literalmente en los pasajes citados."})
                         continue
                 if not results and claims is None:
                     observations.append({"notice": "Usa una herramienta antes de presentar conclusiones."})
                     continue
                 if not set(decision.display_results) <= results.keys():
+                    log_stage_trace(
+                        execution_id=execution_id, stage="validate", status="failed",
+                        duration_ms=(perf_counter() - decision_started) * 1000,
+                        provider=getattr(adapter, "provider", None), model=getattr(adapter, "model", None),
+                        action="answer", error_kind="invalid_output",
+                    )
                     observations.append({"notice": "Selecciona solo IDs de tablas calculadas en esta consulta."})
                     continue
                 displayed = list(dict.fromkeys(decision.display_results)) or None
                 rendered = REFERENCE.sub(lambda match: references[match[1]], summary)
                 rendered = re.sub(r"%\s*%", "%", rendered)
                 rendered = re.sub(r"(COP [\d.,-]+)\s+COP\b", r"\1", rendered)
+                log_stage_trace(
+                    execution_id=execution_id, stage="validate", status="succeeded",
+                    duration_ms=(perf_counter() - decision_started) * 1000,
+                    provider=getattr(adapter, "provider", None), model=getattr(adapter, "model", None),
+                    action="answer",
+                )
                 return respond(ResponseStatus.ANSWERED, rendered, claims=claims, citation_checks=checks)
             if step == MAX_TOOL_CALLS:
                 break
@@ -222,6 +310,7 @@ def run_agent(
             previous_calls.add(arguments)
             if on_progress is not None:
                 on_progress(ProgressUpdate(ProgressStage.CALCULATING, TOOL_LABELS[action]))
+            tool_started = perf_counter()
             try:
                 chunks = []
                 if action == "query_sales":
@@ -258,18 +347,47 @@ def run_agent(
                 references.update((item.id, f"{item.source} · {item.locator}") for item in chunks)
                 tool_steps.append(action)
                 observations.append({"tool": action, "result": payload})
+                log_stage_trace(
+                    execution_id=execution_id, stage="tool_call", status="succeeded",
+                    duration_ms=(perf_counter() - tool_started) * 1000,
+                    provider=getattr(adapter, "provider", None), model=getattr(adapter, "model", None),
+                    action=action,
+                )
             except QueryValidationError as exc:
                 observations.append({"tool": action, "validation": str(exc)})
+                log_stage_trace(
+                    execution_id=execution_id, stage="tool_call", status="failed",
+                    duration_ms=(perf_counter() - tool_started) * 1000,
+                    provider=getattr(adapter, "provider", None), model=getattr(adapter, "model", None),
+                    action=action, error_kind="invalid_output",
+                )
             except (sqlite3.Error, OSError):
+                log_stage_trace(
+                    execution_id=execution_id, stage="tool_call", status="failed",
+                    duration_ms=(perf_counter() - tool_started) * 1000,
+                    provider=getattr(adapter, "provider", None), model=getattr(adapter, "model", None),
+                    action=action, error_kind="unknown",
+                )
                 return respond(
                     ResponseStatus.PARTIAL if results else ResponseStatus.ERROR,
                     "Se muestran los cálculos disponibles.",
                     error="No se pudo consultar la base local. Revisa la ingesta y vuelve a intentar.",
+                    error_kind=ErrorKind.UNKNOWN,
                 )
     except LLMError as exc:
+        error_kind = getattr(exc, "error_kind", ErrorKind.UNKNOWN)
         return respond(
             ResponseStatus.PARTIAL if results else ResponseStatus.ERROR,
             "Se muestran los cálculos disponibles.", error=str(exc), code=getattr(exc, "status_code", None),
+            error_kind=error_kind,
+        )
+    except Exception:
+        # Unexpected provider/tool failures remain safe and recoverable too.
+        return respond(
+            ResponseStatus.PARTIAL if results else ResponseStatus.ERROR,
+            "Se muestran los cálculos disponibles.",
+            error="No se pudo completar una etapa del análisis. Puedes reintentar.",
+            error_kind=ErrorKind.UNKNOWN,
         )
     return respond(
         ResponseStatus.PARTIAL if results else ResponseStatus.ERROR,
