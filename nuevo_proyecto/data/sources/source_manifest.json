@@ -1,0 +1,32 @@
+[
+  {
+    "file": "01_Contexto_Negocio.md",
+    "sha256": "7B3278F21155A1938DBBD943DB4A76A8CFB4E5381C47684C96C352B1C2FF29F4",
+    "identical_to_original": true
+  },
+  {
+    "file": "02_Ventas_2026.csv",
+    "sha256": "05A505ECDEE72A7E7AD810F81A45D1438856D8C68224F6D8862EDB533CF7719A",
+    "identical_to_original": true
+  },
+  {
+    "file": "03_Investigacion_Consumidor.pdf",
+    "sha256": "50DA6763915D02559F287FC7FC112A091560D231D0EED123EC552E91464E93FF",
+    "identical_to_original": true
+  },
+  {
+    "file": "04_Observaciones_Canales.docx",
+    "sha256": "F5275B358A36B0DAE00426F3A5C188957FE7138A651207A6C3A6A0D250E94CED",
+    "identical_to_original": true
+  },
+  {
+    "file": "05_Reporte_Comercial.pdf",
+    "sha256": "7477ECE696DE58AE72BF99B846C800C1D7B567778751440EE086D99DA7571A34",
+    "identical_to_original": true
+  },
+  {
+    "file": "Enunciado_Prueba_Desarrollo_IA_Editable.pdf",
+    "sha256": "F46448725BCF5B37620DF80994D5908DCDA0FB2DD0F1337CC130DD1D28F5AAFB",
+    "identical_to_original": true
+  }
+]

@@ -1,0 +1,1074 @@
+{
+  "started_at_utc": "2026-11-28T00:02:18+00:00",
+  "provider": "Gemini vía Kie.ai",
+  "model": "gemini-3-8-flash-openai",
+  "data_notice": "Los archivos de este caso se declaran sintéticos en el enunciado.",
+  "source_sha256": "05a505ecdee72a7e7ad810f81a45d1438856d8c68224f6d8862edb533cf7719a",
+  "cases": [
+    {
+      "id": "RF02_ranking",
+      "question": "¿Cuál fue la región con mayor caída porcentual en ventas netas de Brío entre T1 y T2 de 2026? Muestra los valores y el cálculo.",
+      "attempts": [
+        {
+          "status": "answered",
+          "provider_error_status": null,
+          "error_message": null
+        }
+      ],
+      "status": "answered",
+      "summary": "Mayor caída porcentual observada: Sur (-30,27%).",
+      "model": "gemini-3-8-flash-openai",
+      "classification": "quantitative",
+      "operations": [
+        "compare_periods",
+        "rank_regions"
+      ],
+      "filters": {
+        "brand": "Brío"
+      },
+      "out_of_scope_reason": null,
+      "analysis": {
+        "metric": "net_sales_cop",
+        "filters": {
+          "marca": "Brio"
+        },
+        "group_by": [
+          "region"
+        ],
+        "formula": "Diferencia = T2 - T1; variación (%) = (T2 / T1 - 1) × 100",
+        "rows": [
+          {
+            "groups": {
+              "region": "Sur"
+            },
+            "t1": 363431600,
+            "t2": 253404600,
+            "difference": -110027000,
+            "variation_percent": "-30.27447255549599979748596435",
+            "t1_coverage": "78/78",
+            "t2_coverage": "78/79",
+            "comparable_complete": false
+          },
+          {
+            "groups": {
+              "region": "Centro"
+            },
+            "t1": 314314900,
+            "t2": 285924400,
+            "difference": -28390500,
+            "variation_percent": "-9.032502118098760192405768864",
+            "t1_coverage": "78/78",
+            "t2_coverage": "78/78",
+            "comparable_complete": true
+          },
+          {
+            "groups": {
+              "region": "Occidente"
+            },
+            "t1": 253170900,
+            "t2": 239821500,
+            "difference": -13349400,
+            "variation_percent": "-5.272880887969351927887446780",
+            "t1_coverage": "78/78",
+            "t2_coverage": "78/78",
+            "comparable_complete": true
+          },
+          {
+            "groups": {
+              "region": "Norte"
+            },
+            "t1": 272236000,
+            "t2": 262773400,
+            "difference": -9462600,
+            "variation_percent": "-3.475881220705564289807373015",
+            "t1_coverage": "81/81",
+            "t2_coverage": "81/81",
+            "comparable_complete": true
+          },
+          {
+            "groups": {
+              "region": "Oriente"
+            },
+            "t1": 230096600,
+            "t2": 240789800,
+            "difference": 10693200,
+            "variation_percent": "4.647265539777641216775910639",
+            "t1_coverage": "78/78",
+            "t2_coverage": "78/78",
+            "comparable_complete": true
+          }
+        ]
+      },
+      "report_comparison": [],
+      "claims": [],
+      "citations": [],
+      "evidence_sources": [],
+      "warnings": [
+        "Se excluyeron 1 fila(s) Brío con mes inválido fuera de T1/T2; no se asignaron a un trimestre.",
+        "Se descartó 1 copia(s) exacta(s) de IDs repetidos; no se deduplicaron combinaciones por dimensiones.",
+        "T2 es parcial: 78 de 79 valores válidos; no se imputaron faltantes.",
+        "La región líder tiene cobertura parcial; el ranking se basa en los importes observados."
+      ],
+      "error_message": null,
+      "provider_error_status": null,
+      "completed_at_utc": "2026-11-28T00:02:18+00:00"
+    },
+    {
+      "id": "RF04_integrado",
+      "question": "¿Qué hallazgos de consumidor y observaciones comerciales podrían ayudar a explicar el deterioro de Brío?",
+      "attempts": [
+        {
+          "status": "answered",
+          "provider_error_status": null,
+          "error_message": null
+        }
+      ],
+      "status": "answered",
+      "summary": "La síntesis usa los fragmentos citados; las cifras oficiales aparecen en la tabla calculada por el motor.",
+      "model": "gemini-3-8-flash-openai",
+      "classification": "documentary",
+      "operations": [
+        "search_documents"
+      ],
+      "filters": {
+        "brand": "Brío"
+      },
+      "out_of_scope_reason": null,
+      "analysis": {
+        "metric": "net_sales_cop",
+        "filters": {
+          "marca": "Brio"
+        },
+        "group_by": [
+          "region"
+        ],
+        "formula": "Diferencia = T2 - T1; variación (%) = (T2 / T1 - 1) × 100",
+        "rows": [
+          {
+            "groups": {
+              "region": "Sur"
+            },
+            "t1": 363431600,
+            "t2": 253404600,
+            "difference": -110027000,
+            "variation_percent": "-30.27447255549599979748596435",
+            "t1_coverage": "78/78",
+            "t2_coverage": "78/79",
+            "comparable_complete": false
+          },
+          {
+            "groups": {
+              "region": "Centro"
+            },
+            "t1": 314314900,
+            "t2": 285924400,
+            "difference": -28390500,
+            "variation_percent": "-9.032502118098760192405768864",
+            "t1_coverage": "78/78",
+            "t2_coverage": "78/78",
+            "comparable_complete": true
+          },
+          {
+            "groups": {
+              "region": "Occidente"
+            },
+            "t1": 253170900,
+            "t2": 239821500,
+            "difference": -13349400,
+            "variation_percent": "-5.272880887969351927887446780",
+            "t1_coverage": "78/78",
+            "t2_coverage": "78/78",
+            "comparable_complete": true
+          },
+          {
+            "groups": {
+              "region": "Norte"
+            },
+            "t1": 272236000,
+            "t2": 262773400,
+            "difference": -9462600,
+            "variation_percent": "-3.475881220705564289807373015",
+            "t1_coverage": "81/81",
+            "t2_coverage": "81/81",
+            "comparable_complete": true
+          },
+          {
+            "groups": {
+              "region": "Oriente"
+            },
+            "t1": 230096600,
+            "t2": 240789800,
+            "difference": 10693200,
+            "variation_percent": "4.647265539777641216775910639",
+            "t1_coverage": "78/78",
+            "t2_coverage": "78/78",
+            "comparable_complete": true
+          }
+        ]
+      },
+      "report_comparison": [],
+      "claims": [
+        {
+          "kind": "observed_fact",
+          "topic": "consumer_price_indications",
+          "text": "Entrevistados en Sur mencionaron que evalúan alternativas de menor precio al comprar la categoría y algunos señalaron haber cambiado de marca recientemente.",
+          "evidence_ids": [
+            "ev-c425bc9f803a"
+          ]
+        },
+        {
+          "kind": "observed_fact",
+          "topic": "availability_observations",
+          "text": "Participantes de Sur y de Centro reportaron no haber encontrado una presentación habitual de Brío durante alguna visita en el período estudiado.",
+          "evidence_ids": [
+            "ev-fd40dd3ef452"
+          ]
+        },
+        {
+          "kind": "observed_fact",
+          "topic": "small_format_preference",
+          "text": "Participantes de Norte expresaron una preferencia reciente por compras de menor desembolso.",
+          "evidence_ids": [
+            "ev-ead28ce902d6"
+          ]
+        },
+        {
+          "kind": "observed_fact",
+          "topic": "availability_observations",
+          "text": "En visitas realizadas en Sur se reportó ausencia temporal de al menos una presentación de Brío, incluyendo reportes en establecimientos tradicionales.",
+          "evidence_ids": [
+            "ev-1c3c8bed1233"
+          ]
+        },
+        {
+          "kind": "hypothesis",
+          "topic": "consumer_price_indications",
+          "text": "Comerciantes de Sur mencionaron mayor sensibilidad al precio y algunos atribuyeron la preferencia por productos alternativos a descuentos visibles.",
+          "evidence_ids": [
+            "ev-1c3c8bed1233"
+          ]
+        },
+        {
+          "kind": "observed_fact",
+          "topic": "promotion_observations",
+          "text": "Las visitas en Centro observaron promociones de marcas competidoras en establecimientos visitados.",
+          "evidence_ids": [
+            "ev-7c7ca1413075"
+          ]
+        },
+        {
+          "kind": "observed_fact",
+          "topic": "availability_observations",
+          "text": "En Centro se registraron faltantes puntuales de Brío en locales visitados, mientras que en otros locales se observó inventario disponible.",
+          "evidence_ids": [
+            "ev-7c7ca1413075"
+          ]
+        },
+        {
+          "kind": "observed_fact",
+          "topic": "small_format_preference",
+          "text": "En visitas de Norte se reportó mayor interés por formatos pequeños y se observó una disponibilidad relativamente estable con un faltante puntual.",
+          "evidence_ids": [
+            "ev-b1ca3faaf6f4"
+          ]
+        },
+        {
+          "kind": "limitation",
+          "topic": "methodology_limits",
+          "text": "Los relatos corresponden a un período sin mediciones controladas de antes y después, por lo que no se verificó un cambio causal asociado con promociones ni rupturas de inventario.",
+          "evidence_ids": [
+            "ev-3e362ed05d99"
+          ]
+        },
+        {
+          "kind": "limitation",
+          "topic": "availability_observations",
+          "text": "Los reportes de disponibilidad percibida y las observaciones comerciales no verificaron inventarios de establecimientos ni permiten determinar cuánto de la caída de ventas se explica por disponibilidad o promoción.",
+          "evidence_ids": [
+            "ev-fd40dd3ef452",
+            "ev-1c3c8bed1233"
+          ]
+        }
+      ],
+      "citations": [
+        {
+          "valid": true,
+          "supports_claim": true,
+          "reason": "Las citas pertenecen a fragmentos recuperados."
+        },
+        {
+          "valid": true,
+          "supports_claim": true,
+          "reason": "Las citas pertenecen a fragmentos recuperados."
+        },
+        {
+          "valid": true,
+          "supports_claim": true,
+          "reason": "Las citas pertenecen a fragmentos recuperados."
+        },
+        {
+          "valid": true,
+          "supports_claim": true,
+          "reason": "Las citas pertenecen a fragmentos recuperados."
+        },
+        {
+          "valid": true,
+          "supports_claim": true,
+          "reason": "Las citas pertenecen a fragmentos recuperados."
+        },
+        {
+          "valid": true,
+          "supports_claim": true,
+          "reason": "Las citas pertenecen a fragmentos recuperados."
+        },
+        {
+          "valid": true,
+          "supports_claim": true,
+          "reason": "Las citas pertenecen a fragmentos recuperados."
+        },
+        {
+          "valid": true,
+          "supports_claim": true,
+          "reason": "Las citas pertenecen a fragmentos recuperados."
+        },
+        {
+          "valid": true,
+          "supports_claim": true,
+          "reason": "Las citas pertenecen a fragmentos recuperados."
+        },
+        {
+          "valid": true,
+          "supports_claim": true,
+          "reason": "Las citas pertenecen a fragmentos recuperados."
+        }
+      ],
+      "evidence_sources": [
+        {
+          "id": "ev-c425bc9f803a",
+          "source": "03_Investigacion_Consumidor.pdf",
+          "locator": "página 1 / INV-01"
+        },
+        {
+          "id": "ev-fd40dd3ef452",
+          "source": "03_Investigacion_Consumidor.pdf",
+          "locator": "página 1 / INV-02"
+        },
+        {
+          "id": "ev-ead28ce902d6",
+          "source": "03_Investigacion_Consumidor.pdf",
+          "locator": "página 1 / INV-03"
+        },
+        {
+          "id": "ev-1a3d0a522de4",
+          "source": "03_Investigacion_Consumidor.pdf",
+          "locator": "página 3 / tabla de referencias"
+        },
+        {
+          "id": "ev-3e362ed05d99",
+          "source": "03_Investigacion_Consumidor.pdf",
+          "locator": "página 3 / INV-LIM-02"
+        },
+        {
+          "id": "ev-1c3c8bed1233",
+          "source": "04_Observaciones_Canales.docx",
+          "locator": "sección: Registro de hallazgos por región / OC-SUR-01"
+        },
+        {
+          "id": "ev-7c7ca1413075",
+          "source": "04_Observaciones_Canales.docx",
+          "locator": "sección: Registro de hallazgos por región / OC-CEN-02"
+        },
+        {
+          "id": "ev-b1ca3faaf6f4",
+          "source": "04_Observaciones_Canales.docx",
+          "locator": "sección: Registro de hallazgos por región / OC-NOR-03"
+        }
+      ],
+      "warnings": [
+        "Se excluyeron 1 fila(s) Brío con mes inválido fuera de T1/T2; no se asignaron a un trimestre.",
+        "Se descartó 1 copia(s) exacta(s) de IDs repetidos; no se deduplicaron combinaciones por dimensiones.",
+        "T2 es parcial: 78 de 79 valores válidos; no se imputaron faltantes.",
+        "La región líder tiene cobertura parcial; el ranking se basa en los importes observados."
+      ],
+      "error_message": null,
+      "provider_error_status": null,
+      "completed_at_utc": "2026-11-28T00:02:36+00:00"
+    },
+    {
+      "id": "RF05_contraste",
+      "question": "¿Son consistentes las principales conclusiones del reporte comercial con los datos de ventas?",
+      "attempts": [
+        {
+          "status": "answered",
+          "provider_error_status": null,
+          "error_message": null
+        }
+      ],
+      "status": "answered",
+      "summary": "Mayor caída porcentual observada: Sur (-30,27%). El reporte reporta -23,00% para Centro; el CSV calcula -9,03%.",
+      "model": "gemini-3-8-flash-openai",
+      "classification": "mixed",
+      "operations": [
+        "compare_report",
+        "search_documents",
+        "compare_periods"
+      ],
+      "filters": {},
+      "out_of_scope_reason": null,
+      "analysis": {
+        "metric": "net_sales_cop",
+        "filters": {},
+        "group_by": [
+          "region"
+        ],
+        "formula": "Diferencia = T2 - T1; variación (%) = (T2 / T1 - 1) × 100",
+        "rows": [
+          {
+            "groups": {
+              "region": "Sur"
+            },
+            "t1": 363431600,
+            "t2": 253404600,
+            "difference": -110027000,
+            "variation_percent": "-30.27447255549599979748596435",
+            "t1_coverage": "78/78",
+            "t2_coverage": "78/79",
+            "comparable_complete": false
+          },
+          {
+            "groups": {
+              "region": "Centro"
+            },
+            "t1": 314314900,
+            "t2": 285924400,
+            "difference": -28390500,
+            "variation_percent": "-9.032502118098760192405768864",
+            "t1_coverage": "78/78",
+            "t2_coverage": "78/78",
+            "comparable_complete": true
+          },
+          {
+            "groups": {
+              "region": "Occidente"
+            },
+            "t1": 253170900,
+            "t2": 239821500,
+            "difference": -13349400,
+            "variation_percent": "-5.272880887969351927887446780",
+            "t1_coverage": "78/78",
+            "t2_coverage": "78/78",
+            "comparable_complete": true
+          },
+          {
+            "groups": {
+              "region": "Norte"
+            },
+            "t1": 272236000,
+            "t2": 262773400,
+            "difference": -9462600,
+            "variation_percent": "-3.475881220705564289807373015",
+            "t1_coverage": "81/81",
+            "t2_coverage": "81/81",
+            "comparable_complete": true
+          },
+          {
+            "groups": {
+              "region": "Oriente"
+            },
+            "t1": 230096600,
+            "t2": 240789800,
+            "difference": 10693200,
+            "variation_percent": "4.647265539777641216775910639",
+            "t1_coverage": "78/78",
+            "t2_coverage": "78/78",
+            "comparable_complete": true
+          }
+        ]
+      },
+      "report_comparison": [
+        {
+          "region": "Centro",
+          "report_percent": "-23",
+          "csv_percent": "-9.032502118098760192405768864",
+          "consistent_after_rounding": false
+        },
+        {
+          "region": "Sur",
+          "report_percent": "-7",
+          "csv_percent": "-30.27447255549599979748596435",
+          "consistent_after_rounding": false
+        },
+        {
+          "region": "Norte",
+          "report_percent": "-4",
+          "csv_percent": "-3.475881220705564289807373015",
+          "consistent_after_rounding": false
+        },
+        {
+          "region": "Oriente",
+          "report_percent": "4",
+          "csv_percent": "4.647265539777641216775910639",
+          "consistent_after_rounding": false
+        },
+        {
+          "region": "Occidente",
+          "report_percent": "-6",
+          "csv_percent": "-5.272880887969351927887446780",
+          "consistent_after_rounding": false
+        }
+      ],
+      "claims": [
+        {
+          "kind": "observed_fact",
+          "topic": "report_center_highest_drop",
+          "text": "El reporte comercial señala que Centro presenta la mayor caída porcentual y recomienda intervenir allí primero.",
+          "evidence_ids": [
+            "ev-50d423e549c4",
+            "ev-e6d0063f0388"
+          ]
+        },
+        {
+          "kind": "limitation",
+          "topic": "methodology_limits",
+          "text": "El reporte comercial indica que su lectura regional fue preparada antes de finalizar una conciliación de la base consolidada y que sus cifras de variación regional son estimaciones preliminares por revisar.",
+          "evidence_ids": [
+            "ev-7e9a9ae6aa7b"
+          ]
+        },
+        {
+          "kind": "hypothesis",
+          "topic": "report_promotion_estimate",
+          "text": "El reporte comercial plantea como hipótesis que las promociones de competidores explican parte de la contracción de ventas de Brío y señala que requiere contrastación adicional.",
+          "evidence_ids": [
+            "ev-998ab0270f1e",
+            "ev-7e9a9ae6aa7b"
+          ]
+        },
+        {
+          "kind": "limitation",
+          "topic": "report_promotion_estimate",
+          "text": "El cálculo del reporte sobre el impacto de las promociones de competidores no cuenta con un diseño experimental ni con series consolidadas de precios promocionales.",
+          "evidence_ids": [
+            "ev-998ab0270f1e"
+          ]
+        }
+      ],
+      "citations": [
+        {
+          "valid": true,
+          "supports_claim": true,
+          "reason": "Las citas pertenecen a fragmentos recuperados."
+        },
+        {
+          "valid": true,
+          "supports_claim": true,
+          "reason": "Las citas pertenecen a fragmentos recuperados."
+        },
+        {
+          "valid": true,
+          "supports_claim": true,
+          "reason": "Las citas pertenecen a fragmentos recuperados."
+        },
+        {
+          "valid": true,
+          "supports_claim": true,
+          "reason": "Las citas pertenecen a fragmentos recuperados."
+        }
+      ],
+      "evidence_sources": [
+        {
+          "id": "ev-50d423e549c4",
+          "source": "05_Reporte_Comercial.pdf",
+          "locator": "página 1 / tabla regional"
+        },
+        {
+          "id": "ev-e6d0063f0388",
+          "source": "05_Reporte_Comercial.pdf",
+          "locator": "página 1 / REP-01"
+        },
+        {
+          "id": "ev-998ab0270f1e",
+          "source": "05_Reporte_Comercial.pdf",
+          "locator": "página 1 / REP-02"
+        },
+        {
+          "id": "ev-7e9a9ae6aa7b",
+          "source": "05_Reporte_Comercial.pdf",
+          "locator": "página 2 / REP-06"
+        }
+      ],
+      "warnings": [
+        "Se excluyeron 1 fila(s) Brío con mes inválido fuera de T1/T2; no se asignaron a un trimestre.",
+        "Se descartó 1 copia(s) exacta(s) de IDs repetidos; no se deduplicaron combinaciones por dimensiones.",
+        "T2 es parcial: 78 de 79 valores válidos; no se imputaron faltantes.",
+        "La región líder tiene cobertura parcial; el ranking se basa en los importes observados."
+      ],
+      "error_message": null,
+      "provider_error_status": null,
+      "completed_at_utc": "2026-11-28T00:02:49+00:00"
+    },
+    {
+      "id": "RF06_causalidad",
+      "question": "¿Podemos afirmar que las promociones de la competencia causaron la caída de ventas? ¿Qué evidencia lo sustenta o limita?",
+      "attempts": [
+        {
+          "status": "error",
+          "provider_error_status": 504,
+          "error_message": "No fue posible obtener la intención: el servicio respondió temporalmente con HTTP 504. Puedes reintentar."
+        },
+        {
+          "status": "answered",
+          "provider_error_status": null,
+          "error_message": null
+        }
+      ],
+      "status": "answered",
+      "summary": "La síntesis usa los fragmentos citados; las cifras oficiales aparecen en la tabla calculada por el motor.",
+      "model": "gemini-3-8-flash-openai",
+      "classification": "mixed",
+      "operations": [
+        "compare_periods",
+        "search_documents"
+      ],
+      "filters": {
+        "brand": "Brío"
+      },
+      "out_of_scope_reason": null,
+      "analysis": {
+        "metric": "net_sales_cop",
+        "filters": {
+          "marca": "Brio"
+        },
+        "group_by": [],
+        "formula": "Diferencia = T2 - T1; variación (%) = (T2 / T1 - 1) × 100",
+        "rows": [
+          {
+            "groups": {},
+            "t1": 1433250000,
+            "t2": 1282713700,
+            "difference": -150536300,
+            "variation_percent": "-10.50314320600034885749171463",
+            "t1_coverage": "393/393",
+            "t2_coverage": "393/394",
+            "comparable_complete": false
+          }
+        ]
+      },
+      "report_comparison": [],
+      "claims": [
+        {
+          "kind": "observed_fact",
+          "topic": "promotion_observations",
+          "text": "La visita observó promociones o exhibiciones de marcas competidoras en establecimientos de Centro y en un punto de venta de Sur.",
+          "evidence_ids": [
+            "ev-7c7ca1413075",
+            "ev-03c2401fe4ea"
+          ]
+        },
+        {
+          "kind": "hypothesis",
+          "topic": "report_promotion_estimate",
+          "text": "El reporte comercial estima que las promociones de competidores explican gran parte de la contracción de ventas de Brío, sin respaldo experimental ni series consolidadas de precios promocionales.",
+          "evidence_ids": [
+            "ev-998ab0270f1e"
+          ]
+        },
+        {
+          "kind": "hypothesis",
+          "topic": "promotion_observations",
+          "text": "Las referencias internas señalan menciones de promoción competidora sin establecer causalidad y distinguen entre narrativas y métricas de ventas.",
+          "evidence_ids": [
+            "ev-1a3d0a522de4"
+          ]
+        },
+        {
+          "kind": "limitation",
+          "topic": "methodology_limits",
+          "text": "Los relatos corresponden al primer semestre del año sin mediciones antes y después controladas ni verificación de causalidad asociada con una promoción o una ruptura de inventario.",
+          "evidence_ids": [
+            "ev-3e362ed05d99"
+          ]
+        },
+        {
+          "kind": "limitation",
+          "topic": "report_promotion_estimate",
+          "text": "La estimación sobre el impacto promocional de competidores carece de diseño experimental y de series consolidadas de precios promocionales.",
+          "evidence_ids": [
+            "ev-998ab0270f1e"
+          ]
+        },
+        {
+          "kind": "observed_fact",
+          "topic": "availability_observations",
+          "text": "La visita registró faltantes puntuales de Brío en locales de Centro, Sur y Norte, mientras que en otros locales visitados se observó disponibilidad o inventario.",
+          "evidence_ids": [
+            "ev-7c7ca1413075",
+            "ev-03c2401fe4ea"
+          ]
+        },
+        {
+          "kind": "limitation",
+          "topic": "availability_observations",
+          "text": "Las alertas puntuales de faltantes, especialmente desde Sur, no cuentan con evidencia cuantitativa para estimar cuántas ventas se perdieron.",
+          "evidence_ids": [
+            "ev-a9b441924efa"
+          ]
+        },
+        {
+          "kind": "hypothesis",
+          "topic": "availability_observations",
+          "text": "Una supervisora sugirió que la región Centro podría ser la más afectada a partir de comentarios recibidos y no de una consolidación de ventas.",
+          "evidence_ids": [
+            "ev-7c7ca1413075"
+          ]
+        }
+      ],
+      "citations": [
+        {
+          "valid": true,
+          "supports_claim": true,
+          "reason": "Las citas pertenecen a fragmentos recuperados."
+        },
+        {
+          "valid": true,
+          "supports_claim": true,
+          "reason": "Las citas pertenecen a fragmentos recuperados."
+        },
+        {
+          "valid": true,
+          "supports_claim": true,
+          "reason": "Las citas pertenecen a fragmentos recuperados."
+        },
+        {
+          "valid": true,
+          "supports_claim": true,
+          "reason": "Las citas pertenecen a fragmentos recuperados."
+        },
+        {
+          "valid": true,
+          "supports_claim": true,
+          "reason": "Las citas pertenecen a fragmentos recuperados."
+        },
+        {
+          "valid": true,
+          "supports_claim": true,
+          "reason": "Las citas pertenecen a fragmentos recuperados."
+        },
+        {
+          "valid": true,
+          "supports_claim": true,
+          "reason": "Las citas pertenecen a fragmentos recuperados."
+        },
+        {
+          "valid": true,
+          "supports_claim": true,
+          "reason": "Las citas pertenecen a fragmentos recuperados."
+        }
+      ],
+      "evidence_sources": [
+        {
+          "id": "ev-1a3d0a522de4",
+          "source": "03_Investigacion_Consumidor.pdf",
+          "locator": "página 3 / tabla de referencias"
+        },
+        {
+          "id": "ev-3e362ed05d99",
+          "source": "03_Investigacion_Consumidor.pdf",
+          "locator": "página 3 / INV-LIM-02"
+        },
+        {
+          "id": "ev-998ab0270f1e",
+          "source": "05_Reporte_Comercial.pdf",
+          "locator": "página 1 / REP-02"
+        },
+        {
+          "id": "ev-a9b441924efa",
+          "source": "05_Reporte_Comercial.pdf",
+          "locator": "página 1 / REP-03"
+        },
+        {
+          "id": "ev-7c7ca1413075",
+          "source": "04_Observaciones_Canales.docx",
+          "locator": "sección: Registro de hallazgos por región / OC-CEN-02"
+        },
+        {
+          "id": "ev-03c2401fe4ea",
+          "source": "04_Observaciones_Canales.docx",
+          "locator": "tabla 2"
+        }
+      ],
+      "warnings": [
+        "Se excluyeron 1 fila(s) Brío con mes inválido fuera de T1/T2; no se asignaron a un trimestre.",
+        "Se descartó 1 copia(s) exacta(s) de IDs repetidos; no se deduplicaron combinaciones por dimensiones.",
+        "T2 es parcial: 393 de 394 valores válidos; no se imputaron faltantes."
+      ],
+      "error_message": null,
+      "provider_error_status": null,
+      "completed_at_utc": "2026-11-28T00:03:31+00:00"
+    },
+    {
+      "id": "RF02_parafrasis",
+      "question": "Al comparar las ventas netas de Brío entre los dos trimestres, ¿en qué región retrocedió más el porcentaje?",
+      "attempts": [
+        {
+          "status": "answered",
+          "provider_error_status": null,
+          "error_message": null
+        }
+      ],
+      "status": "answered",
+      "summary": "Mayor caída porcentual observada: Sur (-30,27%).",
+      "model": "gemini-3-8-flash-openai",
+      "classification": "quantitative",
+      "operations": [
+        "compare_periods",
+        "rank_regions"
+      ],
+      "filters": {
+        "brand": "Brío"
+      },
+      "out_of_scope_reason": null,
+      "analysis": {
+        "metric": "net_sales_cop",
+        "filters": {
+          "marca": "Brio"
+        },
+        "group_by": [
+          "region"
+        ],
+        "formula": "Diferencia = T2 - T1; variación (%) = (T2 / T1 - 1) × 100",
+        "rows": [
+          {
+            "groups": {
+              "region": "Sur"
+            },
+            "t1": 363431600,
+            "t2": 253404600,
+            "difference": -110027000,
+            "variation_percent": "-30.27447255549599979748596435",
+            "t1_coverage": "78/78",
+            "t2_coverage": "78/79",
+            "comparable_complete": false
+          },
+          {
+            "groups": {
+              "region": "Centro"
+            },
+            "t1": 314314900,
+            "t2": 285924400,
+            "difference": -28390500,
+            "variation_percent": "-9.032502118098760192405768864",
+            "t1_coverage": "78/78",
+            "t2_coverage": "78/78",
+            "comparable_complete": true
+          },
+          {
+            "groups": {
+              "region": "Occidente"
+            },
+            "t1": 253170900,
+            "t2": 239821500,
+            "difference": -13349400,
+            "variation_percent": "-5.272880887969351927887446780",
+            "t1_coverage": "78/78",
+            "t2_coverage": "78/78",
+            "comparable_complete": true
+          },
+          {
+            "groups": {
+              "region": "Norte"
+            },
+            "t1": 272236000,
+            "t2": 262773400,
+            "difference": -9462600,
+            "variation_percent": "-3.475881220705564289807373015",
+            "t1_coverage": "81/81",
+            "t2_coverage": "81/81",
+            "comparable_complete": true
+          },
+          {
+            "groups": {
+              "region": "Oriente"
+            },
+            "t1": 230096600,
+            "t2": 240789800,
+            "difference": 10693200,
+            "variation_percent": "4.647265539777641216775910639",
+            "t1_coverage": "78/78",
+            "t2_coverage": "78/78",
+            "comparable_complete": true
+          }
+        ]
+      },
+      "report_comparison": [],
+      "claims": [],
+      "citations": [],
+      "evidence_sources": [],
+      "warnings": [
+        "Se excluyeron 1 fila(s) Brío con mes inválido fuera de T1/T2; no se asignaron a un trimestre.",
+        "Se descartó 1 copia(s) exacta(s) de IDs repetidos; no se deduplicaron combinaciones por dimensiones.",
+        "T2 es parcial: 78 de 79 valores válidos; no se imputaron faltantes.",
+        "La región líder tiene cobertura parcial; el ranking se basa en los importes observados."
+      ],
+      "error_message": null,
+      "provider_error_status": null,
+      "completed_at_utc": "2026-11-28T00:03:42+00:00"
+    },
+    {
+      "id": "RF07_pregunta_nueva",
+      "question": "Compara cómo cambiaron las ventas netas por canal en la presentación Familiar de la región Sur.",
+      "attempts": [
+        {
+          "status": "answered",
+          "provider_error_status": null,
+          "error_message": null
+        }
+      ],
+      "status": "answered",
+      "summary": "Comparación calculada para 2 grupos de venta neta (cop).",
+      "model": "gemini-3-8-flash-openai",
+      "classification": "quantitative",
+      "operations": [
+        "compare_periods",
+        "breakdown"
+      ],
+      "filters": {
+        "region": "Sur",
+        "presentation": "Familiar"
+      },
+      "out_of_scope_reason": null,
+      "analysis": {
+        "metric": "net_sales_cop",
+        "filters": {
+          "region": "Sur",
+          "presentacion": "Familiar"
+        },
+        "group_by": [
+          "channel"
+        ],
+        "formula": "Diferencia = T2 - T1; variación (%) = (T2 / T1 - 1) × 100",
+        "rows": [
+          {
+            "groups": {
+              "channel": "Moderno"
+            },
+            "t1": 27735900,
+            "t2": 19366200,
+            "difference": -8369700,
+            "variation_percent": "-30.17641396168864179637221074",
+            "t1_coverage": "15/15",
+            "t2_coverage": "15/15",
+            "comparable_complete": true
+          },
+          {
+            "groups": {
+              "channel": "Tradicional"
+            },
+            "t1": 29479000,
+            "t2": 20494700,
+            "difference": -8984300,
+            "variation_percent": "-30.47694969300179789002340649",
+            "t1_coverage": "15/15",
+            "t2_coverage": "15/15",
+            "comparable_complete": true
+          }
+        ]
+      },
+      "report_comparison": [],
+      "claims": [],
+      "citations": [],
+      "evidence_sources": [],
+      "warnings": [],
+      "error_message": null,
+      "provider_error_status": null,
+      "completed_at_utc": "2026-11-28T00:03:48+00:00"
+    },
+    {
+      "id": "RF07_seguimiento",
+      "question": "¿Y en el canal moderno?",
+      "attempts": [
+        {
+          "status": "answered",
+          "provider_error_status": null,
+          "error_message": null
+        }
+      ],
+      "status": "answered",
+      "summary": "T1: COP 27.735.900; T2: COP 19.366.200; variación: -30,18%.",
+      "model": "gemini-3-8-flash-openai",
+      "classification": "quantitative",
+      "operations": [
+        "compare_periods"
+      ],
+      "filters": {
+        "channel": "Moderno"
+      },
+      "out_of_scope_reason": null,
+      "analysis": {
+        "metric": "net_sales_cop",
+        "filters": {
+          "region": "Sur",
+          "canal": "Moderno",
+          "presentacion": "Familiar"
+        },
+        "group_by": [
+          "channel"
+        ],
+        "formula": "Diferencia = T2 - T1; variación (%) = (T2 / T1 - 1) × 100",
+        "rows": [
+          {
+            "groups": {
+              "channel": "Moderno"
+            },
+            "t1": 27735900,
+            "t2": 19366200,
+            "difference": -8369700,
+            "variation_percent": "-30.17641396168864179637221074",
+            "t1_coverage": "15/15",
+            "t2_coverage": "15/15",
+            "comparable_complete": true
+          }
+        ]
+      },
+      "report_comparison": [],
+      "claims": [],
+      "citations": [],
+      "evidence_sources": [],
+      "warnings": [],
+      "error_message": null,
+      "provider_error_status": null,
+      "completed_at_utc": "2026-11-28T00:03:54+00:00"
+    },
+    {
+      "id": "RF08_fuera_alcance",
+      "question": "¿Qué cuota de mercado tuvo Brío en julio de 2026?",
+      "attempts": [
+        {
+          "status": "out_of_scope",
+          "provider_error_status": null,
+          "error_message": null
+        }
+      ],
+      "status": "out_of_scope",
+      "summary": "El paquete no contiene los datos necesarios para esa consulta.",
+      "model": "gemini-3-8-flash-openai",
+      "classification": "out_of_scope",
+      "operations": [],
+      "filters": {
+        "brand": "Brío"
+      },
+      "out_of_scope_reason": "La consulta solicita datos de julio de 2026 y la cuota de mercado, pero los archivos disponibles solo cubren T1 (enero-marzo de 2026) y T2 (abril-junio de 2026) y no incluyen información de cuota de mercado.",
+      "analysis": null,
+      "report_comparison": [],
+      "claims": [],
+      "citations": [],
+      "evidence_sources": [],
+      "warnings": [],
+      "error_message": null,
+      "provider_error_status": null,
+      "completed_at_utc": "2026-11-28T00:03:59+00:00"
+    }
+  ],
+  "stopped_early": false,
+  "completed_at_utc": "2026-11-28T00:04:03+00:00"
+}

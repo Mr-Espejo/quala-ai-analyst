@@ -1,0 +1,208 @@
+{
+  "started_at_utc": "2026-11-27T20:22:09+00:00",
+  "provider": "Gemini Developer API",
+  "model": "gemini-3.6-flash",
+  "data_notice": "Los archivos de este caso se declaran sintéticos en el enunciado.",
+  "source_sha256": "05a505ecdee72a7e7ad810f81a45d1438856d8c68224f6d8862edb533cf7719a",
+  "cases": [
+    {
+      "id": "RF05_contraste",
+      "question": "¿Son consistentes las principales conclusiones del reporte comercial con los datos de ventas?",
+      "attempts": [
+        {
+          "status": "answered",
+          "provider_error_status": null,
+          "error_message": null
+        }
+      ],
+      "status": "answered",
+      "summary": "La síntesis usa los fragmentos citados; las cifras oficiales aparecen en la tabla calculada por el motor.",
+      "model": "gemini-3.6-flash",
+      "classification": "mixed",
+      "operations": [
+        "compare_report"
+      ],
+      "filters": {},
+      "analysis": {
+        "metric": "net_sales_cop",
+        "filters": {},
+        "group_by": [
+          "region"
+        ],
+        "formula": "Diferencia = T2 - T1; variación (%) = (T2 / T1 - 1) × 100",
+        "rows": [
+          {
+            "groups": {
+              "region": "Centro"
+            },
+            "t1": 314314900,
+            "t2": 285924400,
+            "difference": -28390500,
+            "variation_percent": "-9.032502118098760192405768864",
+            "t1_coverage": "78/78",
+            "t2_coverage": "78/78",
+            "comparable_complete": true
+          },
+          {
+            "groups": {
+              "region": "Norte"
+            },
+            "t1": 272236000,
+            "t2": 262773400,
+            "difference": -9462600,
+            "variation_percent": "-3.475881220705564289807373015",
+            "t1_coverage": "81/81",
+            "t2_coverage": "81/81",
+            "comparable_complete": true
+          },
+          {
+            "groups": {
+              "region": "Occidente"
+            },
+            "t1": 253170900,
+            "t2": 239821500,
+            "difference": -13349400,
+            "variation_percent": "-5.272880887969351927887446780",
+            "t1_coverage": "78/78",
+            "t2_coverage": "78/78",
+            "comparable_complete": true
+          },
+          {
+            "groups": {
+              "region": "Oriente"
+            },
+            "t1": 230096600,
+            "t2": 240789800,
+            "difference": 10693200,
+            "variation_percent": "4.647265539777641216775910639",
+            "t1_coverage": "78/78",
+            "t2_coverage": "78/78",
+            "comparable_complete": true
+          },
+          {
+            "groups": {
+              "region": "Sur"
+            },
+            "t1": 363431600,
+            "t2": 253404600,
+            "difference": -110027000,
+            "variation_percent": "-30.27447255549599979748596435",
+            "t1_coverage": "78/78",
+            "t2_coverage": "78/79",
+            "comparable_complete": false
+          }
+        ]
+      },
+      "report_comparison": [
+        {
+          "region": "Centro",
+          "report_percent": "-23",
+          "csv_percent": "-9.032502118098760192405768864",
+          "consistent_after_rounding": false
+        },
+        {
+          "region": "Sur",
+          "report_percent": "-7",
+          "csv_percent": "-30.27447255549599979748596435",
+          "consistent_after_rounding": false
+        },
+        {
+          "region": "Norte",
+          "report_percent": "-4",
+          "csv_percent": "-3.475881220705564289807373015",
+          "consistent_after_rounding": false
+        },
+        {
+          "region": "Oriente",
+          "report_percent": "4",
+          "csv_percent": "4.647265539777641216775910639",
+          "consistent_after_rounding": false
+        },
+        {
+          "region": "Occidente",
+          "report_percent": "-6",
+          "csv_percent": "-5.272880887969351927887446780",
+          "consistent_after_rounding": false
+        }
+      ],
+      "claims": [
+        {
+          "kind": "observed_fact",
+          "topic": "report_center_highest_drop",
+          "text": "El reporte comercial señala a la región Centro como la de mayor caída porcentual y la establece como la prioridad principal de intervención.",
+          "evidence_ids": [
+            "ev-e6d0063f0388",
+            "ev-50d423e549c4"
+          ]
+        },
+        {
+          "kind": "hypothesis",
+          "topic": "report_promotion_estimate",
+          "text": "El informe atribuye la mayor parte de la contracción de ventas a las promociones efectuadas por competidores.",
+          "evidence_ids": [
+            "ev-998ab0270f1e"
+          ]
+        },
+        {
+          "kind": "limitation",
+          "topic": "methodology_limits",
+          "text": "El propio informe aclara que la lectura regional es preliminar por haberse elaborado antes de finalizar la conciliación de la base de datos y que la atribución promocional carece de contraste experimental.",
+          "evidence_ids": [
+            "ev-998ab0270f1e",
+            "ev-7e9a9ae6aa7b"
+          ]
+        }
+      ],
+      "citations": [
+        {
+          "valid": true,
+          "supports_claim": true,
+          "reason": "Las citas pertenecen a fragmentos recuperados."
+        },
+        {
+          "valid": true,
+          "supports_claim": true,
+          "reason": "Las citas pertenecen a fragmentos recuperados."
+        },
+        {
+          "valid": true,
+          "supports_claim": true,
+          "reason": "Las citas pertenecen a fragmentos recuperados."
+        }
+      ],
+      "evidence_sources": [
+        {
+          "id": "ev-e6d0063f0388",
+          "source": "05_Reporte_Comercial.pdf",
+          "locator": "página 1 / REP-01"
+        },
+        {
+          "id": "ev-998ab0270f1e",
+          "source": "05_Reporte_Comercial.pdf",
+          "locator": "página 1 / REP-02"
+        },
+        {
+          "id": "ev-50d423e549c4",
+          "source": "05_Reporte_Comercial.pdf",
+          "locator": "página 1 / tabla regional"
+        },
+        {
+          "id": "ev-7e9a9ae6aa7b",
+          "source": "05_Reporte_Comercial.pdf",
+          "locator": "página 2 / REP-06"
+        }
+      ],
+      "warnings": [
+        "Se excluyeron 1 fila(s) Brío con mes inválido fuera de T1/T2; no se asignaron a un trimestre.",
+        "Se descartó 1 copia(s) exacta(s) de IDs repetidos; no se deduplicaron combinaciones por dimensiones.",
+        "T2 es parcial: 78 de 79 valores válidos; no se imputaron faltantes.",
+        "La región líder tiene cobertura parcial; el ranking se basa en los importes observados."
+      ],
+      "error_message": null,
+      "provider_error_status": null,
+      "completed_at_utc": "2026-11-27T20:22:09+00:00"
+    }
+  ],
+  "stopped_early": false,
+  "completed_at_utc": "2026-11-27T20:22:29+00:00"
+}

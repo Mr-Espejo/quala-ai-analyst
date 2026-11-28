@@ -1,0 +1,107 @@
+{
+  "started_at_utc": "2026-11-27T23:02:04+00:00",
+  "provider": "Gemini vía Kie.ai",
+  "model": "gemini-3-8-flash-openai",
+  "data_notice": "Los archivos de este caso se declaran sintéticos en el enunciado.",
+  "source_sha256": "05a505ecdee72a7e7ad810f81a45d1438856d8c68224f6d8862edb533cf7719a",
+  "cases": [
+    {
+      "id": "RF06_causalidad",
+      "question": "¿Podemos afirmar que las promociones de la competencia causaron la caída de ventas? ¿Qué evidencia lo sustenta o limita?",
+      "attempts": [
+        {
+          "status": "partial",
+          "provider_error_status": null,
+          "error_message": "La síntesis clasificó una afirmación sin respaldo como límite de evidencia."
+        }
+      ],
+      "status": "partial",
+      "summary": "T1: COP 1.433.250.000; T2: COP 1.282.713.700; variación: -10,50%.",
+      "model": "gemini-3-8-flash-openai",
+      "classification": "mixed",
+      "operations": [
+        "compare_periods",
+        "search_documents"
+      ],
+      "filters": {},
+      "out_of_scope_reason": null,
+      "analysis": {
+        "metric": "net_sales_cop",
+        "filters": {},
+        "group_by": [],
+        "formula": "Diferencia = T2 - T1; variación (%) = (T2 / T1 - 1) × 100",
+        "rows": [
+          {
+            "groups": {},
+            "t1": 1433250000,
+            "t2": 1282713700,
+            "difference": -150536300,
+            "variation_percent": "-10.50314320600034885749171463",
+            "t1_coverage": "393/393",
+            "t2_coverage": "393/394",
+            "comparable_complete": false
+          }
+        ]
+      },
+      "report_comparison": [],
+      "claims": [],
+      "citations": [
+        {
+          "valid": true,
+          "supports_claim": true,
+          "reason": "Las citas pertenecen a fragmentos recuperados."
+        },
+        {
+          "valid": true,
+          "supports_claim": true,
+          "reason": "Las citas pertenecen a fragmentos recuperados."
+        },
+        {
+          "valid": true,
+          "supports_claim": true,
+          "reason": "Las citas pertenecen a fragmentos recuperados."
+        }
+      ],
+      "evidence_sources": [
+        {
+          "id": "ev-1a3d0a522de4",
+          "source": "03_Investigacion_Consumidor.pdf",
+          "locator": "página 3 / tabla de referencias"
+        },
+        {
+          "id": "ev-3e362ed05d99",
+          "source": "03_Investigacion_Consumidor.pdf",
+          "locator": "página 3 / INV-LIM-02"
+        },
+        {
+          "id": "ev-998ab0270f1e",
+          "source": "05_Reporte_Comercial.pdf",
+          "locator": "página 1 / REP-02"
+        },
+        {
+          "id": "ev-a9b441924efa",
+          "source": "05_Reporte_Comercial.pdf",
+          "locator": "página 1 / REP-03"
+        },
+        {
+          "id": "ev-7c7ca1413075",
+          "source": "04_Observaciones_Canales.docx",
+          "locator": "sección: Registro de hallazgos por región / OC-CEN-02"
+        },
+        {
+          "id": "ev-03c2401fe4ea",
+          "source": "04_Observaciones_Canales.docx",
+          "locator": "tabla 2"
+        }
+      ],
+      "warnings": [
+        "La síntesis clasificó una afirmación sin respaldo como límite de evidencia."
+      ],
+      "error_message": "La síntesis clasificó una afirmación sin respaldo como límite de evidencia.",
+      "provider_error_status": null,
+      "completed_at_utc": "2026-11-27T23:02:04+00:00"
+    }
+  ],
+  "stopped_early": false,
+  "completed_at_utc": "2026-11-27T23:02:16+00:00"
+}

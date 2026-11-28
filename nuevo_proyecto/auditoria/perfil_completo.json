@@ -1,0 +1,938 @@
+{
+  "source_file": "02_Ventas_2026.csv",
+  "sha256": "05a505ecdee72a7e7ad810f81a45d1438856d8c68224f6d8862edb533cf7719a",
+  "row_count": 4000,
+  "fields": [
+    "registro_id",
+    "mes",
+    "marca",
+    "region",
+    "canal",
+    "punto_venta_id",
+    "presentacion",
+    "unidades",
+    "venta_neta_cop"
+  ],
+  "missing_fields": [],
+  "column_profile": {
+    "registro_id": {
+      "empty": 0,
+      "distinct_raw": 3999
+    },
+    "mes": {
+      "empty": 0,
+      "distinct_raw": 7,
+      "values": {
+        "2026-01": 666,
+        "2026-02": 666,
+        "2026-03": 666,
+        "2026-04": 668,
+        "2026-05": 667,
+        "2026-06": 666,
+        "2026-13": 1
+      }
+    },
+    "marca": {
+      "empty": 0,
+      "distinct_raw": 6,
+      "values": {
+        "BRIO": 1,
+        "Brio": 788,
+        "Luma": 805,
+        "Nativa": 798,
+        "Rizo": 786,
+        "Senda": 822
+      }
+    },
+    "region": {
+      "empty": 0,
+      "distinct_raw": 6,
+      "values": {
+        "Centro": 794,
+        "Norte": 793,
+        "Occidente": 804,
+        "Oriente": 816,
+        "Sur": 792,
+        "Sur ": 1
+      }
+    },
+    "canal": {
+      "empty": 0,
+      "distinct_raw": 3,
+      "values": {
+        "Moderno": 1999,
+        "Moderno ": 1,
+        "Tradicional": 2000
+      }
+    },
+    "punto_venta_id": {
+      "empty": 0,
+      "distinct_raw": 123
+    },
+    "presentacion": {
+      "empty": 0,
+      "distinct_raw": 2,
+      "values": {
+        "Familiar": 1502,
+        "Individual": 2498
+      }
+    },
+    "unidades": {
+      "empty": 1,
+      "distinct_raw": 581
+    },
+    "venta_neta_cop": {
+      "empty": 0,
+      "distinct_raw": 3255
+    }
+  },
+  "duplicate_ids": [
+    {
+      "registro_id": "V01999",
+      "source_lines": [
+        2000,
+        3998
+      ],
+      "exact_copy": true,
+      "records": [
+        {
+          "registro_id": "V01999",
+          "mes": "2026-04",
+          "marca": "Brio",
+          "region": "Norte",
+          "canal": "Tradicional",
+          "punto_venta_id": "NO-T-001",
+          "presentacion": "Familiar",
+          "unidades": "238",
+          "venta_neta_cop": "1142900"
+        },
+        {
+          "registro_id": "V01999",
+          "mes": "2026-04",
+          "marca": "Brio",
+          "region": "Norte",
+          "canal": "Tradicional",
+          "punto_venta_id": "NO-T-001",
+          "presentacion": "Familiar",
+          "unidades": "238",
+          "venta_neta_cop": "1142900"
+        }
+      ]
+    }
+  ],
+  "conflicting_ids": [],
+  "malformed_months": [
+    {
+      "registro_id": "V03999",
+      "mes": "2026-13",
+      "marca": "Brio",
+      "region": "Centro",
+      "canal": "Tradicional",
+      "punto_venta_id": "CE-T-015",
+      "presentacion": "Individual",
+      "unidades": "300",
+      "venta_neta_cop": "1470000",
+      "source_line": 4001
+    }
+  ],
+  "numeric_anomalies": [
+    {
+      "source_line": 3359,
+      "registro_id": "V03358",
+      "marca_raw": "Luma",
+      "region_raw": "Norte",
+      "mes_raw": "2026-06",
+      "field": "unidades",
+      "value": "",
+      "kind": "missing"
+    },
+    {
+      "source_line": 3999,
+      "registro_id": "V03997",
+      "marca_raw": "Brio",
+      "region_raw": "Sur",
+      "mes_raw": "2026-05",
+      "field": "venta_neta_cop",
+      "value": "N/D",
+      "kind": "non_integer"
+    },
+    {
+      "source_line": 4000,
+      "registro_id": "V03998",
+      "marca_raw": "Luma",
+      "region_raw": "Centro",
+      "mes_raw": "2026-04",
+      "field": "unidades",
+      "value": "-90",
+      "kind": "negative"
+    },
+    {
+      "source_line": 4000,
+      "registro_id": "V03998",
+      "marca_raw": "Luma",
+      "region_raw": "Centro",
+      "mes_raw": "2026-04",
+      "field": "venta_neta_cop",
+      "value": "-1000000",
+      "kind": "negative"
+    }
+  ],
+  "repeated_dimension_groups": 395,
+  "repeated_dimension_extra_rows": 395,
+  "reference": {
+    "source_file": "02_Ventas_2026.csv",
+    "source_sha256": "05a505ecdee72a7e7ad810f81a45d1438856d8c68224f6d8862edb533cf7719a",
+    "generated_by": "auditar_ventas.py",
+    "rules": {
+      "brand": "Trim whitespace and compare case-insensitively; Brio/BRIO normalize to Brio.",
+      "periods": {
+        "T1": [
+          "2026-01",
+          "2026-02",
+          "2026-03"
+        ],
+        "T2": [
+          "2026-04",
+          "2026-05",
+          "2026-06"
+        ]
+      },
+      "duplicate_ids": "Keep one copy of an exactly repeated registro_id; quarantine a conflicting ID group.",
+      "dimensions": "Do not deduplicate repeated (month, brand, region, channel, store, presentation) combinations when IDs differ.",
+      "invalid_month": "Exclude rows outside a valid 2026-01..2026-06 month from T1/T2.",
+      "invalid_metric": "Exclude only that value from the metric sum and report incomplete metric coverage; do not impute.",
+      "negative_metric": "Preserve numeric negative postings as recorded and flag them pending business clarification.",
+      "currency": "COP integer; percentage uses totals: (T2/T1 - 1) * 100."
+    },
+    "regional_sales": [
+      {
+        "region": "Sur",
+        "T1": 363431600,
+        "T2": 253404600,
+        "difference": -110027000,
+        "percent": "-30.27447255549599979748596435",
+        "rank_value": "-30.27447255549599979748596435",
+        "rows_T1": 78,
+        "rows_T2": 79,
+        "valid_T1": 78,
+        "valid_T2": 78
+      },
+      {
+        "region": "Centro",
+        "T1": 314314900,
+        "T2": 285924400,
+        "difference": -28390500,
+        "percent": "-9.032502118098760192405768864",
+        "rank_value": "-9.032502118098760192405768864",
+        "rows_T1": 78,
+        "rows_T2": 78,
+        "valid_T1": 78,
+        "valid_T2": 78
+      },
+      {
+        "region": "Occidente",
+        "T1": 253170900,
+        "T2": 239821500,
+        "difference": -13349400,
+        "percent": "-5.272880887969351927887446780",
+        "rank_value": "-5.272880887969351927887446780",
+        "rows_T1": 78,
+        "rows_T2": 78,
+        "valid_T1": 78,
+        "valid_T2": 78
+      },
+      {
+        "region": "Norte",
+        "T1": 272236000,
+        "T2": 262773400,
+        "difference": -9462600,
+        "percent": "-3.475881220705564289807373015",
+        "rank_value": "-3.475881220705564289807373015",
+        "rows_T1": 81,
+        "rows_T2": 81,
+        "valid_T1": 81,
+        "valid_T2": 81
+      },
+      {
+        "region": "Oriente",
+        "T1": 230096600,
+        "T2": 240789800,
+        "difference": 10693200,
+        "percent": "4.647265539777641216775910639",
+        "rank_value": "4.647265539777641216775910639",
+        "rows_T1": 78,
+        "rows_T2": 78,
+        "valid_T1": 78,
+        "valid_T2": 78
+      }
+    ],
+    "ranking": "Sur (-30.27%)",
+    "quality": {
+      "deduplicated_or_quarantined_id_rows": 1,
+      "venta_neta_cop_rows_included": 786,
+      "venta_neta_cop_missing_or_invalid": 1
+    },
+    "channel_breakdown": [
+      {
+        "region": "Centro",
+        "canal": "Moderno",
+        "T1": 144625100,
+        "T2": 131503100,
+        "difference": -13122000,
+        "percent": "-9.073113864744086607373132326",
+        "rows_T1": 39,
+        "rows_T2": 39,
+        "valid_T1": 39,
+        "valid_T2": 39
+      },
+      {
+        "region": "Centro",
+        "canal": "Tradicional",
+        "T1": 169689800,
+        "T2": 154421300,
+        "difference": -15268500,
+        "percent": "-8.997889089385455106906838242",
+        "rows_T1": 39,
+        "rows_T2": 39,
+        "valid_T1": 39,
+        "valid_T2": 39
+      },
+      {
+        "region": "Norte",
+        "canal": "Moderno",
+        "T1": 124819200,
+        "T2": 120485700,
+        "difference": -4333500,
+        "percent": "-3.471821642824180895246885095",
+        "rows_T1": 42,
+        "rows_T2": 42,
+        "valid_T1": 42,
+        "valid_T2": 42
+      },
+      {
+        "region": "Norte",
+        "canal": "Tradicional",
+        "T1": 147416800,
+        "T2": 142287700,
+        "difference": -5129100,
+        "percent": "-3.479318503725491260154880583",
+        "rows_T1": 39,
+        "rows_T2": 39,
+        "valid_T1": 39,
+        "valid_T2": 39
+      },
+      {
+        "region": "Occidente",
+        "canal": "Moderno",
+        "T1": 107163900,
+        "T2": 101399600,
+        "difference": -5764300,
+        "percent": "-5.378956906196956251125612263",
+        "rows_T1": 39,
+        "rows_T2": 39,
+        "valid_T1": 39,
+        "valid_T2": 39
+      },
+      {
+        "region": "Occidente",
+        "canal": "Tradicional",
+        "T1": 146007000,
+        "T2": 138421900,
+        "difference": -7585100,
+        "percent": "-5.195024896066626942543850637",
+        "rows_T1": 39,
+        "rows_T2": 39,
+        "valid_T1": 39,
+        "valid_T2": 39
+      },
+      {
+        "region": "Oriente",
+        "canal": "Moderno",
+        "T1": 98599000,
+        "T2": 103222400,
+        "difference": 4623400,
+        "percent": "4.689094209880424750758121279",
+        "rows_T1": 39,
+        "rows_T2": 39,
+        "valid_T1": 39,
+        "valid_T2": 39
+      },
+      {
+        "region": "Oriente",
+        "canal": "Tradicional",
+        "T1": 131497600,
+        "T2": 137567400,
+        "difference": 6069800,
+        "percent": "4.615901735088701238653785316",
+        "rows_T1": 39,
+        "rows_T2": 39,
+        "valid_T1": 39,
+        "valid_T2": 39
+      },
+      {
+        "region": "Sur",
+        "canal": "Moderno",
+        "T1": 161330800,
+        "T2": 112504300,
+        "difference": -48826500,
+        "percent": "-30.26483473707438381263838027",
+        "rows_T1": 39,
+        "rows_T2": 39,
+        "valid_T1": 39,
+        "valid_T2": 39
+      },
+      {
+        "region": "Sur",
+        "canal": "Tradicional",
+        "T1": 202100800,
+        "T2": 140900300,
+        "difference": -61200500,
+        "percent": "-30.28216612700197129353273218",
+        "rows_T1": 39,
+        "rows_T2": 40,
+        "valid_T1": 39,
+        "valid_T2": 39
+      }
+    ],
+    "presentation_breakdown": [
+      {
+        "presentacion": "Familiar",
+        "T1": 219235200,
+        "T2": 195468600,
+        "difference": -23766600,
+        "percent": "-10.84068616718483163287647239",
+        "rows_T1": 150,
+        "rows_T2": 150,
+        "valid_T1": 150,
+        "valid_T2": 150
+      },
+      {
+        "presentacion": "Individual",
+        "T1": 1214014800,
+        "T2": 1087245100,
+        "difference": -126769700,
+        "percent": "-10.44218736048357894813143958",
+        "rows_T1": 243,
+        "rows_T2": 244,
+        "valid_T1": 243,
+        "valid_T2": 243
+      }
+    ],
+    "sensitivity_scenarios": {
+      "baseline_normalized_dedup_exact_id": {
+        "ranking": "Sur (-30.27%)",
+        "regions": [
+          {
+            "region": "Norte",
+            "T1": 272236000,
+            "T2": 262773400,
+            "difference": -9462600,
+            "percent": "-3.475881220705564289807373015",
+            "rank_value": "-3.475881220705564289807373015",
+            "rows_T1": 81,
+            "rows_T2": 81,
+            "valid_T1": 81,
+            "valid_T2": 81
+          },
+          {
+            "region": "Centro",
+            "T1": 314314900,
+            "T2": 285924400,
+            "difference": -28390500,
+            "percent": "-9.032502118098760192405768864",
+            "rank_value": "-9.032502118098760192405768864",
+            "rows_T1": 78,
+            "rows_T2": 78,
+            "valid_T1": 78,
+            "valid_T2": 78
+          },
+          {
+            "region": "Sur",
+            "T1": 363431600,
+            "T2": 253404600,
+            "difference": -110027000,
+            "percent": "-30.27447255549599979748596435",
+            "rank_value": "-30.27447255549599979748596435",
+            "rows_T1": 78,
+            "rows_T2": 79,
+            "valid_T1": 78,
+            "valid_T2": 78
+          },
+          {
+            "region": "Oriente",
+            "T1": 230096600,
+            "T2": 240789800,
+            "difference": 10693200,
+            "percent": "4.647265539777641216775910639",
+            "rank_value": "4.647265539777641216775910639",
+            "rows_T1": 78,
+            "rows_T2": 78,
+            "valid_T1": 78,
+            "valid_T2": 78
+          },
+          {
+            "region": "Occidente",
+            "T1": 253170900,
+            "T2": 239821500,
+            "difference": -13349400,
+            "percent": "-5.272880887969351927887446780",
+            "rank_value": "-5.272880887969351927887446780",
+            "rows_T1": 78,
+            "rows_T2": 78,
+            "valid_T1": 78,
+            "valid_T2": 78
+          }
+        ],
+        "quality": {
+          "deduplicated_or_quarantined_id_rows": 1,
+          "venta_neta_cop_rows_included": 786,
+          "venta_neta_cop_missing_or_invalid": 1
+        }
+      },
+      "keep_repeated_id_copy": {
+        "ranking": "Sur (-30.27%)",
+        "regions": [
+          {
+            "region": "Norte",
+            "T1": 272236000,
+            "T2": 263916300,
+            "difference": -8319700,
+            "percent": "-3.056061652389838228595777193",
+            "rank_value": "-3.056061652389838228595777193",
+            "rows_T1": 81,
+            "rows_T2": 82,
+            "valid_T1": 81,
+            "valid_T2": 82
+          },
+          {
+            "region": "Centro",
+            "T1": 314314900,
+            "T2": 285924400,
+            "difference": -28390500,
+            "percent": "-9.032502118098760192405768864",
+            "rank_value": "-9.032502118098760192405768864",
+            "rows_T1": 78,
+            "rows_T2": 78,
+            "valid_T1": 78,
+            "valid_T2": 78
+          },
+          {
+            "region": "Sur",
+            "T1": 363431600,
+            "T2": 253404600,
+            "difference": -110027000,
+            "percent": "-30.27447255549599979748596435",
+            "rank_value": "-30.27447255549599979748596435",
+            "rows_T1": 78,
+            "rows_T2": 79,
+            "valid_T1": 78,
+            "valid_T2": 78
+          },
+          {
+            "region": "Oriente",
+            "T1": 230096600,
+            "T2": 240789800,
+            "difference": 10693200,
+            "percent": "4.647265539777641216775910639",
+            "rank_value": "4.647265539777641216775910639",
+            "rows_T1": 78,
+            "rows_T2": 78,
+            "valid_T1": 78,
+            "valid_T2": 78
+          },
+          {
+            "region": "Occidente",
+            "T1": 253170900,
+            "T2": 239821500,
+            "difference": -13349400,
+            "percent": "-5.272880887969351927887446780",
+            "rank_value": "-5.272880887969351927887446780",
+            "rows_T1": 78,
+            "rows_T2": 78,
+            "valid_T1": 78,
+            "valid_T2": 78
+          }
+        ],
+        "quality": {
+          "venta_neta_cop_rows_included": 787,
+          "venta_neta_cop_missing_or_invalid": 1
+        }
+      },
+      "do_not_normalize_case_or_space": {
+        "ranking": "Sur (-30.56%)",
+        "regions": [
+          {
+            "region": "Norte",
+            "T1": 271006700,
+            "T2": 262773400,
+            "difference": -8233300,
+            "percent": "-3.038042970893339537361991419",
+            "rank_value": "-3.038042970893339537361991419",
+            "rows_T1": 80,
+            "rows_T2": 81,
+            "valid_T1": 80,
+            "valid_T2": 81
+          },
+          {
+            "region": "Centro",
+            "T1": 314314900,
+            "T2": 285924400,
+            "difference": -28390500,
+            "percent": "-9.032502118098760192405768864",
+            "rank_value": "-9.032502118098760192405768864",
+            "rows_T1": 78,
+            "rows_T2": 78,
+            "valid_T1": 78,
+            "valid_T2": 78
+          },
+          {
+            "region": "Sur",
+            "T1": 363431600,
+            "T2": 252357800,
+            "difference": -111073800,
+            "percent": "-30.56250474642271062835482660",
+            "rank_value": "-30.56250474642271062835482660",
+            "rows_T1": 78,
+            "rows_T2": 78,
+            "valid_T1": 78,
+            "valid_T2": 77
+          },
+          {
+            "region": "Oriente",
+            "T1": 230096600,
+            "T2": 240789800,
+            "difference": 10693200,
+            "percent": "4.647265539777641216775910639",
+            "rank_value": "4.647265539777641216775910639",
+            "rows_T1": 78,
+            "rows_T2": 78,
+            "valid_T1": 78,
+            "valid_T2": 78
+          },
+          {
+            "region": "Occidente",
+            "T1": 253170900,
+            "T2": 239821500,
+            "difference": -13349400,
+            "percent": "-5.272880887969351927887446780",
+            "rank_value": "-5.272880887969351927887446780",
+            "rows_T1": 78,
+            "rows_T2": 78,
+            "valid_T1": 78,
+            "valid_T2": 78
+          },
+          {
+            "region": "Sur ",
+            "T1": 0,
+            "T2": 1046800,
+            "difference": 1046800,
+            "percent": null,
+            "rank_value": null,
+            "rows_T1": 0,
+            "rows_T2": 1,
+            "valid_T1": 0,
+            "valid_T2": 1
+          }
+        ],
+        "quality": {
+          "deduplicated_or_quarantined_id_rows": 1,
+          "venta_neta_cop_rows_included": 785,
+          "venta_neta_cop_missing_or_invalid": 1
+        }
+      },
+      "force_invalid_2026_13_to_june": {
+        "ranking": "Sur (-30.27%)",
+        "regions": [
+          {
+            "region": "Norte",
+            "T1": 272236000,
+            "T2": 262773400,
+            "difference": -9462600,
+            "percent": "-3.475881220705564289807373015",
+            "rank_value": "-3.475881220705564289807373015",
+            "rows_T1": 81,
+            "rows_T2": 81,
+            "valid_T1": 81,
+            "valid_T2": 81
+          },
+          {
+            "region": "Centro",
+            "T1": 314314900,
+            "T2": 287394400,
+            "difference": -26920500,
+            "percent": "-8.564818276193715283621616411",
+            "rank_value": "-8.564818276193715283621616411",
+            "rows_T1": 78,
+            "rows_T2": 79,
+            "valid_T1": 78,
+            "valid_T2": 79
+          },
+          {
+            "region": "Sur",
+            "T1": 363431600,
+            "T2": 253404600,
+            "difference": -110027000,
+            "percent": "-30.27447255549599979748596435",
+            "rank_value": "-30.27447255549599979748596435",
+            "rows_T1": 78,
+            "rows_T2": 79,
+            "valid_T1": 78,
+            "valid_T2": 78
+          },
+          {
+            "region": "Oriente",
+            "T1": 230096600,
+            "T2": 240789800,
+            "difference": 10693200,
+            "percent": "4.647265539777641216775910639",
+            "rank_value": "4.647265539777641216775910639",
+            "rows_T1": 78,
+            "rows_T2": 78,
+            "valid_T1": 78,
+            "valid_T2": 78
+          },
+          {
+            "region": "Occidente",
+            "T1": 253170900,
+            "T2": 239821500,
+            "difference": -13349400,
+            "percent": "-5.272880887969351927887446780",
+            "rank_value": "-5.272880887969351927887446780",
+            "rows_T1": 78,
+            "rows_T2": 78,
+            "valid_T1": 78,
+            "valid_T2": 78
+          }
+        ],
+        "quality": {
+          "deduplicated_or_quarantined_id_rows": 1,
+          "venta_neta_cop_rows_included": 787,
+          "venta_neta_cop_missing_or_invalid": 1
+        }
+      },
+      "incorrectly_deduplicate_on_business_dimensions": {
+        "ranking": "Sur (-30.27%)",
+        "regions": [
+          {
+            "region": "Norte",
+            "T1": 250936400,
+            "T2": 242135000,
+            "difference": -8801400,
+            "percent": "-3.507422597917241181430832673",
+            "rank_value": "-3.507422597917241181430832673",
+            "rows_T1": 72,
+            "rows_T2": 72,
+            "valid_T1": 72,
+            "valid_T2": 72
+          },
+          {
+            "region": "Centro",
+            "T1": 307177400,
+            "T2": 279399300,
+            "difference": -27778100,
+            "percent": "-9.043015534345951232089339906",
+            "rank_value": "-9.043015534345951232089339906",
+            "rows_T1": 72,
+            "rows_T2": 72,
+            "valid_T1": 72,
+            "valid_T2": 72
+          },
+          {
+            "region": "Sur",
+            "T1": 350711900,
+            "T2": 244533900,
+            "difference": -106178000,
+            "percent": "-30.27499209465090862328880201",
+            "rank_value": "-30.27499209465090862328880201",
+            "rows_T1": 72,
+            "rows_T2": 73,
+            "valid_T1": 72,
+            "valid_T2": 72
+          },
+          {
+            "region": "Oriente",
+            "T1": 225032000,
+            "T2": 235503500,
+            "difference": 10471500,
+            "percent": "4.653338191901596217426854847",
+            "rank_value": "4.653338191901596217426854847",
+            "rows_T1": 72,
+            "rows_T2": 72,
+            "valid_T1": 72,
+            "valid_T2": 72
+          },
+          {
+            "region": "Occidente",
+            "T1": 247723000,
+            "T2": 234639100,
+            "difference": -13083900,
+            "percent": "-5.281665408540991349208591855",
+            "rank_value": "-5.281665408540991349208591855",
+            "rows_T1": 72,
+            "rows_T2": 72,
+            "valid_T1": 72,
+            "valid_T2": 72
+          }
+        ],
+        "quality": {
+          "deduplicated_or_quarantined_id_rows": 1,
+          "venta_neta_cop_rows_included": 720,
+          "venta_neta_cop_missing_or_invalid": 1
+        }
+      },
+      "strict_brand_case_and_untrimmed_region": {
+        "ranking": "Sur (-30.56%)",
+        "regions": [
+          {
+            "region": "Norte",
+            "T1": 271006700,
+            "T2": 262773400,
+            "difference": -8233300,
+            "percent": "-3.038042970893339537361991419",
+            "rank_value": "-3.038042970893339537361991419",
+            "rows_T1": 80,
+            "rows_T2": 81,
+            "valid_T1": 80,
+            "valid_T2": 81
+          },
+          {
+            "region": "Centro",
+            "T1": 314314900,
+            "T2": 285924400,
+            "difference": -28390500,
+            "percent": "-9.032502118098760192405768864",
+            "rank_value": "-9.032502118098760192405768864",
+            "rows_T1": 78,
+            "rows_T2": 78,
+            "valid_T1": 78,
+            "valid_T2": 78
+          },
+          {
+            "region": "Sur",
+            "T1": 363431600,
+            "T2": 252357800,
+            "difference": -111073800,
+            "percent": "-30.56250474642271062835482660",
+            "rank_value": "-30.56250474642271062835482660",
+            "rows_T1": 78,
+            "rows_T2": 78,
+            "valid_T1": 78,
+            "valid_T2": 77
+          },
+          {
+            "region": "Oriente",
+            "T1": 230096600,
+            "T2": 240789800,
+            "difference": 10693200,
+            "percent": "4.647265539777641216775910639",
+            "rank_value": "4.647265539777641216775910639",
+            "rows_T1": 78,
+            "rows_T2": 78,
+            "valid_T1": 78,
+            "valid_T2": 78
+          },
+          {
+            "region": "Occidente",
+            "T1": 253170900,
+            "T2": 239821500,
+            "difference": -13349400,
+            "percent": "-5.272880887969351927887446780",
+            "rank_value": "-5.272880887969351927887446780",
+            "rows_T1": 78,
+            "rows_T2": 78,
+            "valid_T1": 78,
+            "valid_T2": 78
+          },
+          {
+            "region": "Sur ",
+            "T1": 0,
+            "T2": 1046800,
+            "difference": 1046800,
+            "percent": null,
+            "rank_value": null,
+            "rows_T1": 0,
+            "rows_T2": 1,
+            "valid_T1": 0,
+            "valid_T2": 1
+          }
+        ],
+        "quality": {
+          "deduplicated_or_quarantined_id_rows": 1,
+          "venta_neta_cop_rows_included": 785,
+          "venta_neta_cop_missing_or_invalid": 1
+        }
+      },
+      "impute_missing_cop_as_zero": {
+        "ranking": "Sur (-30.27%)",
+        "regions": [
+          {
+            "region": "Norte",
+            "T1": 272236000,
+            "T2": 262773400,
+            "difference": -9462600,
+            "percent": "-3.475881220705564289807373015",
+            "rank_value": "-3.475881220705564289807373015",
+            "rows_T1": 81,
+            "rows_T2": 81,
+            "valid_T1": 81,
+            "valid_T2": 81
+          },
+          {
+            "region": "Centro",
+            "T1": 314314900,
+            "T2": 285924400,
+            "difference": -28390500,
+            "percent": "-9.032502118098760192405768864",
+            "rank_value": "-9.032502118098760192405768864",
+            "rows_T1": 78,
+            "rows_T2": 78,
+            "valid_T1": 78,
+            "valid_T2": 78
+          },
+          {
+            "region": "Sur",
+            "T1": 363431600,
+            "T2": 253404600,
+            "difference": -110027000,
+            "percent": "-30.27447255549599979748596435",
+            "rank_value": "-30.27447255549599979748596435",
+            "rows_T1": 78,
+            "rows_T2": 79,
+            "valid_T1": 78,
+            "valid_T2": 78
+          },
+          {
+            "region": "Oriente",
+            "T1": 230096600,
+            "T2": 240789800,
+            "difference": 10693200,
+            "percent": "4.647265539777641216775910639",
+            "rank_value": "4.647265539777641216775910639",
+            "rows_T1": 78,
+            "rows_T2": 78,
+            "valid_T1": 78,
+            "valid_T2": 78
+          },
+          {
+            "region": "Occidente",
+            "T1": 253170900,
+            "T2": 239821500,
+            "difference": -13349400,
+            "percent": "-5.272880887969351927887446780",
+            "rank_value": "-5.272880887969351927887446780",
+            "rows_T1": 78,
+            "rows_T2": 78,
+            "valid_T1": 78,
+            "valid_T2": 78
+          }
+        ],
+        "quality": {
+          "deduplicated_or_quarantined_id_rows": 1,
+          "venta_neta_cop_rows_included": 786,
+          "venta_neta_cop_missing_or_invalid": 1,
+          "venta_neta_cop_imputed_zero": 1
+        }
+      }
+    }
+  }
+}

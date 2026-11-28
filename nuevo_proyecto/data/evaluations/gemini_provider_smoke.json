@@ -1,0 +1,16 @@
+{
+  "started_at_utc": "2026-11-27T22:12:02+00:00",
+  "provider": "Gemini",
+  "model": "gemini-3.6-flash",
+  "question": "¿Qué región tuvo la mayor caída porcentual en venta neta entre T1 y T2 de 2026?",
+  "result": "intent_generated",
+  "classification": "quantitative",
+  "operations": [
+    "compare_periods",
+    "rank_regions"
+  ],
+  "group_by": [
+    "region"
+  ],
+  "scope_note": "La llamada validó la salida estructurada del modelo; el servicio analítico no se ejecutó en este smoke."
+}

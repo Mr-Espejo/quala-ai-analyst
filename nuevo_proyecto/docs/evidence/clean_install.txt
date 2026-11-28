@@ -1,0 +1,67 @@
+Verificación de instalación limpia QualaChat
+Fecha UTC: 2026-11-27T19:52:25.7700666Z
+Entorno temporal: C:\Users\andre\AppData\Local\Temp\qualachat_clean_da2fa2eed5244e38851cde503041bad5
+Instalación previa completada: pip install -r requirements.lock.txt; pip install --no-build-isolation --no-deps -e .
+Intérprete: Python 3.12.10
+Chequeo de dependencias:
+No broken requirements found.
+Suite automatizada:
+................................................................         [100%]
+64 passed in 7.76s
+Ingesta:
+{
+  "database": "C:\\Users\\andre\\Downloads\\Paquete_Candidato_Desarrollo_IA\\nuevo_proyecto\\data\\brio.sqlite3",
+  "sales_rows": 4000,
+  "source_sha256": "05a505ecdee72a7e7ad810f81a45d1438856d8c68224f6d8862edb533cf7719a",
+  "document_chunks": 44,
+  "reingested": false
+}
+
+Reejecución final de la suite en el mismo entorno limpio (UTC 2026-11-27 19:58:56 UTC):
+................................................................         [100%]
+65 passed in 7.08s
+
+Instalación limpia tras incorporar python-dotenv y la carga de .env:
+Entorno temporal: C:\Users\andre\AppData\Local\Temp\qualachat_clean_dotenv_776e4b8d22ab4dc8a8f1a024b4b5cf33
+Comandos: py -3.12 -m venv <entorno>; pip install -r requirements.lock.txt; pip install --no-build-isolation --no-deps -e .; pip check; pytest -q
+Intérprete: Python 3.12
+Chequeo de dependencias: No broken requirements found.
+..................................................................       [100%]
+66 passed in 11.83s
+
+Instalación limpia vigente tras integrar Kie.ai y la evaluación UI del fallback:
+Fecha: 2026-11-27
+Entorno temporal: `%TEMP%\qualachat-clean-20261127`
+Comandos: `py -3.12 -m venv <entorno>`; `pip install -r requirements.lock.txt`; `pip install --no-build-isolation --no-deps -e .`; `pip check`; `pytest -q`.
+Intérprete: Python 3.12.10
+Chequeo de dependencias: No broken requirements found.
+........................................................................ [100%]
+72 passed in 7.51s
+
+Revalidación de la instalación limpia (UTC 2026-11-27T22:27:22Z):
+Entorno temporal: C:\Users\andre\AppData\Local\Temp\qualachat-clean-20261127
+Intérprete: Python 3.12.10
+Comandos: Scripts\python.exe -m pip check; Scripts\python.exe -m pytest -q
+pip check: No broken requirements found.
+Resultado: 72 passed in 8.19s.
+
+Reejecución tras preservar modalidades de cita (UTC 2026-11-27T22:33:29Z):
+Entorno temporal: %LOCALAPPDATA%\Temp\qualachat-clean-20261127
+Intérprete: Python 3.12.10
+Comandos: Scripts\python.exe -m pip check; Scripts\python.exe -m pytest -q
+pip check: No broken requirements found.
+Resultado: 72 passed in 7.06s.
+
+Reejecución tras alinear Kie con payload documentado (UTC 2026-11-27T22:47:03Z):
+Entorno temporal: %LOCALAPPDATA%\Temp\qualachat-clean-20261127
+Intérprete: Python 3.12.10
+Comandos: Scripts\python.exe -m pip check; Scripts\python.exe -m pytest -q
+pip check: No broken requirements found.
+Resultado: 72 passed in 7.09s.
+
+Revalidación de instalación limpia tras las correcciones finales (UTC 2026-11-27 23:07):
+Entorno temporal: %LOCALAPPDATA%\Temp\qualachat-clean-20261127
+Intérprete: Python 3.12.10
+Comandos: Scripts\python.exe -m pip check; Scripts\python.exe -m pytest -q
+pip check: No broken requirements found.
+Resultado: 79 passed in 10.62s.

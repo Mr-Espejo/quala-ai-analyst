@@ -1,0 +1,16 @@
+Validación de conexión real a Kie.ai
+
+Proveedor seleccionado: Gemini vía Kie.ai
+Modelo configurado: gemini-3-6-flash-openai
+Solicitudes enviadas: 1
+Resultado: HTTP 401 (credencial no autorizada)
+Reintentos: ninguno
+
+La integración local se comprobó también con pruebas simuladas para el endpoint,
+el esquema JSON, el orden de selección de proveedor y la sanitización de errores.
+No se registraron claves ni mensajes privados del proveedor. Kie.ai cobra por
+tokens; la llamada real se detuvo al recibir el primer error de autenticación.
+
+Nota de procedencia (2026-11-27): esta prueba heredó `KIE_API_KEY` del proceso de
+PowerShell. La variable no coincidía con la entrada del `.env`; por eso el HTTP
+401 no demuestra que la clave del archivo sea inválida.

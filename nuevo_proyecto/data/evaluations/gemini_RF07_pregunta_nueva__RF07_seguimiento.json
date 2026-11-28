@@ -1,0 +1,134 @@
+{
+  "started_at_utc": "2026-11-27T22:58:57+00:00",
+  "provider": "Gemini vía Kie.ai",
+  "model": "gemini-3-8-flash-openai",
+  "data_notice": "Los archivos de este caso se declaran sintéticos en el enunciado.",
+  "source_sha256": "05a505ecdee72a7e7ad810f81a45d1438856d8c68224f6d8862edb533cf7719a",
+  "cases": [
+    {
+      "id": "RF07_pregunta_nueva",
+      "question": "Compara cómo cambiaron las ventas netas por canal en la presentación Familiar de la región Sur.",
+      "attempts": [
+        {
+          "status": "answered",
+          "provider_error_status": null,
+          "error_message": null
+        }
+      ],
+      "status": "answered",
+      "summary": "Comparación calculada para 2 grupos de venta neta (cop).",
+      "model": "gemini-3-8-flash-openai",
+      "classification": "quantitative",
+      "operations": [
+        "compare_periods",
+        "breakdown"
+      ],
+      "filters": {
+        "region": "Sur",
+        "presentation": "Familiar"
+      },
+      "analysis": {
+        "metric": "net_sales_cop",
+        "filters": {
+          "region": "Sur",
+          "presentacion": "Familiar"
+        },
+        "group_by": [
+          "channel"
+        ],
+        "formula": "Diferencia = T2 - T1; variación (%) = (T2 / T1 - 1) × 100",
+        "rows": [
+          {
+            "groups": {
+              "channel": "Moderno"
+            },
+            "t1": 27735900,
+            "t2": 19366200,
+            "difference": -8369700,
+            "variation_percent": "-30.17641396168864179637221074",
+            "t1_coverage": "15/15",
+            "t2_coverage": "15/15",
+            "comparable_complete": true
+          },
+          {
+            "groups": {
+              "channel": "Tradicional"
+            },
+            "t1": 29479000,
+            "t2": 20494700,
+            "difference": -8984300,
+            "variation_percent": "-30.47694969300179789002340649",
+            "t1_coverage": "15/15",
+            "t2_coverage": "15/15",
+            "comparable_complete": true
+          }
+        ]
+      },
+      "report_comparison": [],
+      "claims": [],
+      "citations": [],
+      "evidence_sources": [],
+      "warnings": [],
+      "error_message": null,
+      "provider_error_status": null,
+      "completed_at_utc": "2026-11-27T22:58:57+00:00"
+    },
+    {
+      "id": "RF07_seguimiento",
+      "question": "¿Y en el canal moderno?",
+      "attempts": [
+        {
+          "status": "answered",
+          "provider_error_status": null,
+          "error_message": null
+        }
+      ],
+      "status": "answered",
+      "summary": "T1: COP 27.735.900; T2: COP 19.366.200; variación: -30,18%.",
+      "model": "gemini-3-8-flash-openai",
+      "classification": "quantitative",
+      "operations": [
+        "compare_periods"
+      ],
+      "filters": {
+        "channel": "Moderno"
+      },
+      "analysis": {
+        "metric": "net_sales_cop",
+        "filters": {
+          "region": "Sur",
+          "canal": "Moderno",
+          "presentacion": "Familiar"
+        },
+        "group_by": [
+          "channel"
+        ],
+        "formula": "Diferencia = T2 - T1; variación (%) = (T2 / T1 - 1) × 100",
+        "rows": [
+          {
+            "groups": {
+              "channel": "Moderno"
+            },
+            "t1": 27735900,
+            "t2": 19366200,
+            "difference": -8369700,
+            "variation_percent": "-30.17641396168864179637221074",
+            "t1_coverage": "15/15",
+            "t2_coverage": "15/15",
+            "comparable_complete": true
+          }
+        ]
+      },
+      "report_comparison": [],
+      "claims": [],
+      "citations": [],
+      "evidence_sources": [],
+      "warnings": [],
+      "error_message": null,
+      "provider_error_status": null,
+      "completed_at_utc": "2026-11-27T22:59:02+00:00"
+    }
+  ],
+  "stopped_early": false,
+  "completed_at_utc": "2026-11-27T22:59:10+00:00"
+}

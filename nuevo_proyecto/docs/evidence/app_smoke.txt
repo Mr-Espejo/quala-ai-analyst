@@ -1,0 +1,9 @@
+Smoke local de la aplicación QualaChat
+Fecha UTC: 2026-11-27 22:17 UTC
+Comando: .\.venv\Scripts\python.exe -m streamlit run app.py --server.headless true --server.port 8789 --server.address 127.0.0.1
+Solicitud HTTP GET /: 200; 7.863 bytes HTML.
+Solicitud HTTP GET /_stcore/health: 200; body `ok`.
+El servidor se detuvo tras las comprobaciones; no quedaron listener ni proceso Python en el puerto 8789.
+La interfaz se cubre con AppTest; la suite actual registra 79 pruebas aprobadas en `test_run.txt`.
+
+El smoke verifica el arranque y servicio HTTP de la app. No dispara una consulta de modelo. Las evaluaciones reales y los errores de cuota se registran por separado en `data/evaluations/`.

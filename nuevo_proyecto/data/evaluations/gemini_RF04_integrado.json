@@ -1,0 +1,297 @@
+{
+  "started_at_utc": "2026-11-27T22:53:20+00:00",
+  "provider": "Gemini vía Kie.ai",
+  "model": "gemini-3-8-flash-openai",
+  "data_notice": "Los archivos de este caso se declaran sintéticos en el enunciado.",
+  "source_sha256": "05a505ecdee72a7e7ad810f81a45d1438856d8c68224f6d8862edb533cf7719a",
+  "cases": [
+    {
+      "id": "RF04_integrado",
+      "question": "¿Qué hallazgos de consumidor y observaciones comerciales podrían ayudar a explicar el deterioro de Brío?",
+      "attempts": [
+        {
+          "status": "answered",
+          "provider_error_status": null,
+          "error_message": null
+        }
+      ],
+      "status": "answered",
+      "summary": "La síntesis usa los fragmentos citados; las cifras oficiales aparecen en la tabla calculada por el motor.",
+      "model": "gemini-3-8-flash-openai",
+      "classification": "documentary",
+      "operations": [
+        "search_documents"
+      ],
+      "filters": {
+        "brand": "Brío"
+      },
+      "analysis": {
+        "metric": "net_sales_cop",
+        "filters": {
+          "marca": "Brio"
+        },
+        "group_by": [
+          "region"
+        ],
+        "formula": "Diferencia = T2 - T1; variación (%) = (T2 / T1 - 1) × 100",
+        "rows": [
+          {
+            "groups": {
+              "region": "Centro"
+            },
+            "t1": 314314900,
+            "t2": 285924400,
+            "difference": -28390500,
+            "variation_percent": "-9.032502118098760192405768864",
+            "t1_coverage": "78/78",
+            "t2_coverage": "78/78",
+            "comparable_complete": true
+          },
+          {
+            "groups": {
+              "region": "Norte"
+            },
+            "t1": 272236000,
+            "t2": 262773400,
+            "difference": -9462600,
+            "variation_percent": "-3.475881220705564289807373015",
+            "t1_coverage": "81/81",
+            "t2_coverage": "81/81",
+            "comparable_complete": true
+          },
+          {
+            "groups": {
+              "region": "Occidente"
+            },
+            "t1": 253170900,
+            "t2": 239821500,
+            "difference": -13349400,
+            "variation_percent": "-5.272880887969351927887446780",
+            "t1_coverage": "78/78",
+            "t2_coverage": "78/78",
+            "comparable_complete": true
+          },
+          {
+            "groups": {
+              "region": "Oriente"
+            },
+            "t1": 230096600,
+            "t2": 240789800,
+            "difference": 10693200,
+            "variation_percent": "4.647265539777641216775910639",
+            "t1_coverage": "78/78",
+            "t2_coverage": "78/78",
+            "comparable_complete": true
+          },
+          {
+            "groups": {
+              "region": "Sur"
+            },
+            "t1": 363431600,
+            "t2": 253404600,
+            "difference": -110027000,
+            "variation_percent": "-30.27447255549599979748596435",
+            "t1_coverage": "78/78",
+            "t2_coverage": "78/79",
+            "comparable_complete": false
+          }
+        ]
+      },
+      "report_comparison": [],
+      "claims": [
+        {
+          "kind": "observed_fact",
+          "topic": "consumer_price_indications",
+          "text": "Entrevistados en Sur mencionaron que evalúan alternativas de menor precio y algunos dijeron haber cambiado de marca recientemente.",
+          "evidence_ids": [
+            "ev-c425bc9f803a"
+          ]
+        },
+        {
+          "kind": "hypothesis",
+          "topic": "consumer_price_indications",
+          "text": "La sensibilidad al precio y la evaluación de alternativas más económicas reportadas por consumidores y comerciantes en Sur podrían contribuir a explicar el deterioro de la marca en esa región.",
+          "evidence_ids": [
+            "ev-c425bc9f803a",
+            "ev-1c3c8bed1233"
+          ]
+        },
+        {
+          "kind": "observed_fact",
+          "topic": "availability_observations",
+          "text": "Consumidores de Sur y Centro reportaron no haber encontrado una presentación habitual de Brío en alguna visita.",
+          "evidence_ids": [
+            "ev-fd40dd3ef452"
+          ]
+        },
+        {
+          "kind": "observed_fact",
+          "topic": "availability_observations",
+          "text": "Las visitas comerciales en Sur reportaron ausencia temporal de al menos una presentación de Brío, principalmente en establecimientos tradicionales, mientras que en Centro las visitas observaron faltantes puntuales junto con inventario disponible en otros locales.",
+          "evidence_ids": [
+            "ev-1c3c8bed1233",
+            "ev-7c7ca1413075"
+          ]
+        },
+        {
+          "kind": "observed_fact",
+          "topic": "availability_observations",
+          "text": "Las visitas comerciales en Norte observaron una disponibilidad relativamente estable con solo un faltante puntual registrado.",
+          "evidence_ids": [
+            "ev-b1ca3faaf6f4"
+          ]
+        },
+        {
+          "kind": "observed_fact",
+          "topic": "small_format_preference",
+          "text": "Participantes de Norte expresaron preferencia reciente por compras de menor desembolso y visitas comerciales reportaron mayor interés por formatos pequeños en esa región.",
+          "evidence_ids": [
+            "ev-ead28ce902d6",
+            "ev-b1ca3faaf6f4"
+          ]
+        },
+        {
+          "kind": "observed_fact",
+          "topic": "promotion_observations",
+          "text": "Las visitas comerciales en Centro observaron promociones de marcas competidoras en varios establecimientos visitados.",
+          "evidence_ids": [
+            "ev-7c7ca1413075"
+          ]
+        },
+        {
+          "kind": "hypothesis",
+          "topic": "promotion_observations",
+          "text": "Las promociones de marcas competidoras observadas en Centro y los descuentos visibles mencionados por comerciantes en Sur podrían influir en el desplazamiento hacia productos alternativos.",
+          "evidence_ids": [
+            "ev-7c7ca1413075",
+            "ev-1c3c8bed1233"
+          ]
+        },
+        {
+          "kind": "limitation",
+          "topic": "methodology_limits",
+          "text": "Los hallazgos de consumidores carecen de mediciones controladas antes y después y no permiten verificar causalidad entre promociones, rupturas de inventario y el desempeño de ventas.",
+          "evidence_ids": [
+            "ev-3e362ed05d99"
+          ]
+        },
+        {
+          "kind": "limitation",
+          "topic": "availability_observations",
+          "text": "Los reportes de disponibilidad y preferencias carecen de verificación de inventarios en tienda, registros de ventas comparables o paneles cuantitativos representativos para cuantificar el impacto en las ventas.",
+          "evidence_ids": [
+            "ev-fd40dd3ef452",
+            "ev-ead28ce902d6",
+            "ev-1c3c8bed1233",
+            "ev-b1ca3faaf6f4"
+          ]
+        }
+      ],
+      "citations": [
+        {
+          "valid": true,
+          "supports_claim": true,
+          "reason": "Las citas pertenecen a fragmentos recuperados."
+        },
+        {
+          "valid": true,
+          "supports_claim": true,
+          "reason": "Las citas pertenecen a fragmentos recuperados."
+        },
+        {
+          "valid": true,
+          "supports_claim": true,
+          "reason": "Las citas pertenecen a fragmentos recuperados."
+        },
+        {
+          "valid": true,
+          "supports_claim": true,
+          "reason": "Las citas pertenecen a fragmentos recuperados."
+        },
+        {
+          "valid": true,
+          "supports_claim": true,
+          "reason": "Las citas pertenecen a fragmentos recuperados."
+        },
+        {
+          "valid": true,
+          "supports_claim": true,
+          "reason": "Las citas pertenecen a fragmentos recuperados."
+        },
+        {
+          "valid": true,
+          "supports_claim": true,
+          "reason": "Las citas pertenecen a fragmentos recuperados."
+        },
+        {
+          "valid": true,
+          "supports_claim": true,
+          "reason": "Las citas pertenecen a fragmentos recuperados."
+        },
+        {
+          "valid": true,
+          "supports_claim": true,
+          "reason": "Las citas pertenecen a fragmentos recuperados."
+        },
+        {
+          "valid": true,
+          "supports_claim": true,
+          "reason": "Las citas pertenecen a fragmentos recuperados."
+        }
+      ],
+      "evidence_sources": [
+        {
+          "id": "ev-c425bc9f803a",
+          "source": "03_Investigacion_Consumidor.pdf",
+          "locator": "página 1 / INV-01"
+        },
+        {
+          "id": "ev-fd40dd3ef452",
+          "source": "03_Investigacion_Consumidor.pdf",
+          "locator": "página 1 / INV-02"
+        },
+        {
+          "id": "ev-ead28ce902d6",
+          "source": "03_Investigacion_Consumidor.pdf",
+          "locator": "página 1 / INV-03"
+        },
+        {
+          "id": "ev-1a3d0a522de4",
+          "source": "03_Investigacion_Consumidor.pdf",
+          "locator": "página 3 / tabla de referencias"
+        },
+        {
+          "id": "ev-3e362ed05d99",
+          "source": "03_Investigacion_Consumidor.pdf",
+          "locator": "página 3 / INV-LIM-02"
+        },
+        {
+          "id": "ev-1c3c8bed1233",
+          "source": "04_Observaciones_Canales.docx",
+          "locator": "sección: Registro de hallazgos por región / OC-SUR-01"
+        },
+        {
+          "id": "ev-7c7ca1413075",
+          "source": "04_Observaciones_Canales.docx",
+          "locator": "sección: Registro de hallazgos por región / OC-CEN-02"
+        },
+        {
+          "id": "ev-b1ca3faaf6f4",
+          "source": "04_Observaciones_Canales.docx",
+          "locator": "sección: Registro de hallazgos por región / OC-NOR-03"
+        }
+      ],
+      "warnings": [
+        "Se excluyeron 1 fila(s) Brío con mes inválido fuera de T1/T2; no se asignaron a un trimestre.",
+        "Se descartó 1 copia(s) exacta(s) de IDs repetidos; no se deduplicaron combinaciones por dimensiones.",
+        "T2 es parcial: 78 de 79 valores válidos; no se imputaron faltantes.",
+        "La región líder tiene cobertura parcial; el ranking se basa en los importes observados."
+      ],
+      "error_message": null,
+      "provider_error_status": null,
+      "completed_at_utc": "2026-11-27T22:53:20+00:00"
+    }
+  ],
+  "stopped_early": false,
+  "completed_at_utc": "2026-11-27T22:53:32+00:00"
+}

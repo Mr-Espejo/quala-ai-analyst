@@ -1,0 +1,18 @@
+Suite de pruebas QualaChat
+Fecha UTC: 2026-11-27
+Comando: .\.venv\Scripts\python.exe -m pytest -q
+Intérprete: Python 3.12.10
+........................................................................ [100%]
+72 passed in 6.98s
+
+Reejecución tras preservar modalidades de cita (UTC 2026-11-27T22:33:29Z):
+Comando: .\.venv\Scripts\python.exe -m pytest -q
+Resultado: 72 passed in 7.39s.
+
+Reejecución tras alinear Kie con payload documentado (UTC 2026-11-27T22:47:03Z):
+Comando: .\.venv\Scripts\python.exe -m pytest -q
+Resultado: 72 passed in 7.41s.
+
+Ejecución tras habilitar casos repetidos, registrar el motivo de fuera de alcance y reforzar las reglas de claims (UTC 2026-11-27 23:07):
+Comando: .\.venv\Scripts\python.exe -m pytest -q
+Resultado: 79 passed in 9.04s.

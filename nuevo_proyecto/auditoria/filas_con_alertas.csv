@@ -1,0 +1,10 @@
+﻿source_line,issue_codes,registro_id,mes,marca,region,canal,punto_venta_id,presentacion,unidades,venta_neta_cop
+668,casing_marca_brio,V00667,2026-02,BRIO,Norte,Tradicional,NO-T-001,Familiar,256,1229300
+2000,registro_id_repetido_copia_exacta,V01999,2026-04,Brio,Norte,Tradicional,NO-T-001,Familiar,238,1142900
+2613,espacios_canal,V02612,2026-04,Nativa,Occidente,Moderno ,OC-T-001,Familiar,268,1206000
+2930,espacios_region,V02929,2026-05,Brio,Sur ,Tradicional,SU-T-001,Familiar,218,1046800
+3359,unidades_faltante,V03358,2026-06,Luma,Norte,Tradicional,NO-T-001,Familiar,,935000
+3998,registro_id_repetido_copia_exacta,V01999,2026-04,Brio,Norte,Tradicional,NO-T-001,Familiar,238,1142900
+3999,venta_neta_cop_no_entero,V03997,2026-05,Brio,Sur,Tradicional,SU-T-013,Individual,205,N/D
+4000,unidades_negativo|venta_neta_cop_negativo,V03998,2026-04,Luma,Centro,Moderno,CE-M-014,Familiar,-90,-1000000
+4001,mes_fuera_de_formato_o_rango,V03999,2026-13,Brio,Centro,Tradicional,CE-T-015,Individual,300,1470000

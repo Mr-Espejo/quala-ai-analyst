@@ -1,0 +1,9 @@
+{
+  "checked_at_utc": "2026-11-27T22:45:41+00:00",
+  "endpoint_family": "kie_native_gemini_stream",
+  "http_status": 200,
+  "api_code": null,
+  "data_chunks": 0,
+  "candidates_received": false,
+  "transport_error": null
+}

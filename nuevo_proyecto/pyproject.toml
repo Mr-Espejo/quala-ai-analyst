@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "qualachat"
+version = "0.1.0"
+description = "Chat analítico local para la prueba de desarrollo IA de Quala"
+requires-python = ">=3.12"
+dependencies = [
+  "google-genai>=1.0,<2.0",
+  "pydantic>=2.8,<3.0",
+  "pypdf>=5.0,<7.0",
+  "python-dotenv>=1.0,<2.0",
+  "python-docx>=1.1,<2.0",
+  "streamlit>=1.40,<2.0",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8.0,<10.0"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+addopts = "-ra"

@@ -1,0 +1,37 @@
+{
+  "started_at_utc": "2026-11-27T22:42:20+00:00",
+  "provider": "Gemini vía Kie.ai",
+  "model": "gemini-3-6-flash-openai",
+  "data_notice": "Los archivos de este caso se declaran sintéticos en el enunciado.",
+  "source_sha256": "05a505ecdee72a7e7ad810f81a45d1438856d8c68224f6d8862edb533cf7719a",
+  "cases": [
+    {
+      "id": "RF04_integrado",
+      "question": "¿Qué hallazgos de consumidor y observaciones comerciales podrían ayudar a explicar el deterioro de Brío?",
+      "attempts": [
+        {
+          "status": "error",
+          "provider_error_status": 500,
+          "error_message": "No fue posible obtener la intención con el proveedor de IA (HTTP 500). Puedes reintentar."
+        }
+      ],
+      "status": "error",
+      "summary": "No se pudo interpretar la consulta. Puedes reintentar.",
+      "model": "gemini-3-6-flash-openai",
+      "classification": null,
+      "operations": [],
+      "filters": {},
+      "analysis": null,
+      "report_comparison": [],
+      "claims": [],
+      "citations": [],
+      "evidence_sources": [],
+      "warnings": [],
+      "error_message": "No fue posible obtener la intención con el proveedor de IA (HTTP 500). Puedes reintentar.",
+      "provider_error_status": 500,
+      "completed_at_utc": "2026-11-27T22:42:20+00:00"
+    }
+  ],
+  "stopped_early": false,
+  "completed_at_utc": "2026-11-27T22:42:29+00:00"
+}

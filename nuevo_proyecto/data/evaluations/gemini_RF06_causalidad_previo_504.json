@@ -1,0 +1,42 @@
+{
+  "started_at_utc": "2026-11-27T20:53:40+00:00",
+  "provider": "Gemini Developer API",
+  "model": "gemini-3.6-flash",
+  "data_notice": "Los archivos de este caso se declaran sintéticos en el enunciado.",
+  "source_sha256": "05a505ecdee72a7e7ad810f81a45d1438856d8c68224f6d8862edb533cf7719a",
+  "cases": [
+    {
+      "id": "RF06_causalidad",
+      "question": "¿Podemos afirmar que las promociones de la competencia causaron la caída de ventas? ¿Qué evidencia lo sustenta o limita?",
+      "attempts": [
+        {
+          "status": "error",
+          "provider_error_status": 504,
+          "error_message": "No fue posible obtener la intención: el servicio respondió temporalmente con HTTP 504. Puedes reintentar."
+        },
+        {
+          "status": "error",
+          "provider_error_status": 504,
+          "error_message": "No fue posible obtener la intención: el servicio respondió temporalmente con HTTP 504. Puedes reintentar."
+        }
+      ],
+      "status": "error",
+      "summary": "No se pudo interpretar la consulta. Puedes reintentar.",
+      "model": "gemini-3.6-flash",
+      "classification": null,
+      "operations": [],
+      "filters": {},
+      "analysis": null,
+      "report_comparison": [],
+      "claims": [],
+      "citations": [],
+      "evidence_sources": [],
+      "warnings": [],
+      "error_message": "No fue posible obtener la intención: el servicio respondió temporalmente con HTTP 504. Puedes reintentar.",
+      "provider_error_status": 504,
+      "completed_at_utc": "2026-11-27T20:54:11+00:00"
+    }
+  ],
+  "stopped_early": false,
+  "completed_at_utc": "2026-11-27T20:54:40+00:00"
+}
