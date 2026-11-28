@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from decimal import Decimal, ROUND_HALF_UP
+from dataclasses import replace
 
 import streamlit as st
 
@@ -113,6 +114,7 @@ def _analysis_chart(analysis: ComparisonResult | RankingResult) -> None:
             x=group_column,
             y=["T1 (ene–mar)", "T2 (abr–jun)"],
             horizontal=True,
+            stack=False,
         )
         st.caption(f"Totales calculados por el motor · {comparison.metric_label}.")
 
@@ -134,6 +136,19 @@ def render_response(response: AssistantResponse) -> None:
 
     if response.analysis is not None:
         _analysis_table(response)
+    for analysis in response.additional_analyses:
+        _analysis_table(replace(response, analysis=analysis, report_comparison=()))
+
+    if response.tool_steps:
+        with st.expander("Herramientas consultadas"):
+            labels = {
+                "query_sales": "Consulta de ventas",
+                "search_sources": "Búsqueda documental",
+                "read_source": "Lectura de fuente",
+                "compare_report": "Contraste del reporte",
+            }
+            for step in response.tool_steps:
+                st.write(labels[step])
 
     if response.warnings:
         with st.expander("Advertencias de esta respuesta"):

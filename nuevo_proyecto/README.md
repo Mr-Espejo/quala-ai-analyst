@@ -121,6 +121,17 @@ Los archivos del caso están copiados en `data/sources/`. `source_manifest.json`
 
 El análisis limita las ventas a Brío y a los meses válidos de enero a junio de 2026. Recorta espacios y normaliza variantes de la marca. No imputa valores faltantes. Los importes sin valor utilizable quedan fuera de los subtotales monetarios y reducen la cobertura informada. Los importes negativos se conservan con advertencia. La tabla del chat presenta las cifras; la barra izquierda desplegable reúne reglas, cobertura, avisos y acciones de limpieza aplicadas a cada tabla. Los fragmentos documentales sustentan las afirmaciones cualitativas y se muestran con referencias.
 
+## Agente con herramientas
+
+En el chat, Gemini elige una acción, recibe el resultado y decide si necesita otra herramienta o si ya puede responder. El backend ejecuta únicamente operaciones de lectura y resuelve las referencias numéricas contra cifras calculadas. La sesión conserva hasta tres turnos de resultados recientes para los seguimientos. Cada pregunta admite hasta cinco llamadas a herramientas.
+
+- `agents/` contiene el ciclo conversacional y el contrato de decisiones de Gemini.
+- `tools/` contiene las operaciones de lectura sobre las ventas y los documentos.
+- La respuesta muestra las tablas calculadas y un desplegable con las herramientas consultadas.
+- El evaluador anterior conserva su flujo de aceptación. El agente activo desde Streamlit se prueba en `tests/test_tool_agent.py` y `tests/test_app.py`.
+
+[Prompt para ampliar el agente](docs/prompt_agente_analitico.md)
+
 ## Estructura del proyecto
 
 ```text

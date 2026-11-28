@@ -8,6 +8,7 @@ validate every proposed filter and merge follow-up filters with session state.
 from __future__ import annotations
 
 from enum import Enum
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -70,6 +71,7 @@ class SessionContext(BaseModel):
     last_group_by: list[Dimension] = Field(default_factory=list, max_length=3)
     last_rank_focus: RankingFocus | None = None
     last_rank_regions: list[str] = Field(default_factory=list, max_length=5)
+    recent_analysis: list[dict[str, Any]] = Field(default_factory=list, max_length=3)
 
 
 class IntentPlan(BaseModel):

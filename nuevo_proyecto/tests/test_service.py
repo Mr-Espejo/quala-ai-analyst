@@ -122,11 +122,14 @@ def test_smallest_decline_and_other_regions_use_ranked_context(tmp_path):
     ranking_plan = IntentPlan(
         classification=QueryClassification.QUANTITATIVE,
         operations=[QueryOperation.RANK_REGIONS],
+        ranking_focus=RankingFocus.SMALLEST_DECLINE,
     )
     service = AssistantService(
         database=_database(tmp_path),
         corpus=(),
-        llm=FakeAdapter([ranking_plan]),
+        llm=FakeAdapter([ranking_plan, ranking_plan.model_copy(update={
+            "ranking_focus": RankingFocus.OTHER_REGIONS, "follow_up_reference": True,
+        })]),
     )
 
     first = service.ask("region con menor caida en ventar")

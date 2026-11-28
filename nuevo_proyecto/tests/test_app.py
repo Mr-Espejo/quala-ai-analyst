@@ -295,25 +295,16 @@ def test_chat_keeps_report_comparison_and_recovers_document_citations(monkeypatc
     def generate_content(*, model, contents, config):
         nonlocal synthesis_calls
         payload = json.loads(contents)
-        if "retrieved_evidence" not in payload:
-            result = {
-                "classification": "mixed",
-                "operations": ["compare_report", "rank_regions"],
-                "metric": "net_sales_cop",
-                "group_by": ["region"],
-                "include_document_evidence": True,
-            }
+        if not payload["tool_results"]:
+            result = {"action": "compare_report"}
         else:
             synthesis_calls += 1
             if fault == "timeout" and synthesis_calls <= llm.MAX_PROVIDER_ATTEMPTS:
                 raise TimeoutError("internal transport diagnostic")
-            if fault == "invalid_json" and synthesis_calls == 1:
+            if fault == "invalid_json" and synthesis_calls <= 2:
                 return SimpleNamespace(text="{", candidates=[])
-            report_table = next(
-                item for item in payload["retrieved_evidence"]
-                if "tabla regional" in item["locator"]
-            )
-            result = {"claims": [{
+            report_table, = payload["tool_results"][0]["result"]["sources"]
+            result = {"action": "answer", "summary": "El reporte y el CSV difieren.", "claims": [{
                 "kind": "observed_fact",
                 "topic": "report_center_highest_drop",
                 "text": "El reporte considera a Centro la región de mayor caída.",
@@ -341,7 +332,8 @@ def test_chat_keeps_report_comparison_and_recovers_document_citations(monkeypatc
     response = messages[-1]["response"]
     assert len(messages) == 2
     assert response.status is ResponseStatus.ANSWERED
-    assert synthesis_calls == (llm.MAX_PROVIDER_ATTEMPTS + 1 if fault == "timeout" else 2)
+    assert response.tool_steps == ("compare_report",)
+    assert synthesis_calls == (llm.MAX_PROVIDER_ATTEMPTS + 1 if fault == "timeout" else 3)
     assert response.citation_checks[0].valid and response.citation_checks[0].supports_claim
     assert any("Fuente de la columna Reporte" in item.value for item in app.caption)
     assert any("Cita verificada" in item.value for item in app.caption)

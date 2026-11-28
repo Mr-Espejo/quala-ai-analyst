@@ -93,6 +93,8 @@ class AssistantResponse:
     summary: str
     plan: IntentPlan | None = None
     analysis: ComparisonResult | RankingResult | None = None
+    additional_analyses: tuple[ComparisonResult | RankingResult, ...] = ()
+    tool_steps: tuple[str, ...] = ()
     report_comparison: tuple[ReportComparisonRow, ...] = ()
     evidence: tuple[EvidenceChunk, ...] = ()
     explanation: ExplanationDraft | None = None
@@ -356,10 +358,12 @@ class AssistantService:
         database: str | Path,
         corpus: Sequence[EvidenceChunk],
         llm: IntentAdapter | None = None,
+        agentic: bool = False,
     ) -> None:
         self.database = Path(database)
         self.corpus = tuple(corpus)
         self.llm = llm
+        self.agentic = agentic
 
     @property
     def model(self) -> str | None:
@@ -372,6 +376,13 @@ class AssistantService:
         context: SessionContext | None = None,
         on_progress: Callable[[ProgressUpdate], None] | None = None,
     ) -> AssistantResponse:
+        if self.agentic:
+            from qualachat.agents.analyst import run_agent
+
+            return run_agent(
+                self, question, context=context, adapter_factory=create_intent_adapter,
+                on_progress=on_progress,
+            )
         clean_question = question.strip() if isinstance(question, str) else ""
         execution_id = uuid4().hex
         started = perf_counter()
@@ -464,19 +475,6 @@ class AssistantService:
                     "status": ResponseStatus.CLARIFICATION.value,
                     "summary": "Escribe una pregunta para iniciar el análisis.",
                 }
-
-            if (
-                context and context.last_rank_focus is not None
-                and re.fullmatch(r"[¿?¡!\s]*(?:y\s+)?(?:las|los)\s+(?:otras|otros|demás|demas)[¿?¡!.\s]*", clean_question, re.IGNORECASE)
-            ):
-                plan = IntentPlan(
-                    classification=QueryClassification.QUANTITATIVE,
-                    operations=[QueryOperation.RANK_REGIONS],
-                    metric=context.last_metric,
-                    ranking_focus=RankingFocus.OTHER_REGIONS,
-                    follow_up_reference=True,
-                )
-                return {"plan": plan, "route": "continue", "provider": "Motor local"}
 
             adapter = self.llm
             if adapter is None:
@@ -602,12 +600,6 @@ class AssistantService:
                     focus = plan.ranking_focus
                     if QueryOperation.COMPARE_REPORT in operations:
                         focus = RankingFocus.GREATEST_DECLINE
-                    elif re.search(
-                        r"\b(?:menor\s+ca[ií]da|ca[ií]da\s+m[aá]s\s+(?:leve|pequeña))\b",
-                        clean_question,
-                        re.IGNORECASE,
-                    ):
-                        focus = RankingFocus.SMALLEST_DECLINE
                     elif focus is None and plan.follow_up_reference and context:
                         focus = context.last_rank_focus
                     analysis = rank_regions(

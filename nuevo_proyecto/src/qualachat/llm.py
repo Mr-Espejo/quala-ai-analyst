@@ -23,6 +23,8 @@ from google.genai import types
 from pydantic import BaseModel, ValidationError
 from dotenv import load_dotenv
 
+from qualachat.agents.protocol import AgentAction, SYSTEM_INSTRUCTION
+
 from qualachat.contracts import (
     EvidenceFragment,
     EvidenceTopic,
@@ -473,6 +475,15 @@ class GeminiIntentAdapter:
             max_output_tokens=4000,
         )
 
+    def choose_action(self, payload: Mapping[str, Any]) -> AgentAction:
+        return self._generate_structured_response(
+            payload=payload,
+            system_instruction=SYSTEM_INSTRUCTION,
+            response_schema=AgentAction,
+            response_label="decisión de análisis",
+            max_output_tokens=2500,
+        )
+
     def _generate_structured_response(
         self,
         *,
@@ -705,6 +716,9 @@ class ResilientIntentAdapter:
             evidence,
             computed_context=computed_context,
         )
+
+    def choose_action(self, payload: Mapping[str, Any]) -> AgentAction:
+        return self._invoke("choose_action", payload)
 
     def _invoke(self, method: str, *args: Any, **kwargs: Any) -> Any:
         primary_failure: LLMServiceError | None = None

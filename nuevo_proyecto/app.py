@@ -114,7 +114,7 @@ if prompt or retry_requested:
                     render_response(partial_response)
 
         try:
-            service = AssistantService(database=resources.database, corpus=resources.corpus)
+            service = AssistantService(database=resources.database, corpus=resources.corpus, agentic=True)
             progress_slot.caption("Preparando respuesta…")
             response = service.ask(
                 question,
