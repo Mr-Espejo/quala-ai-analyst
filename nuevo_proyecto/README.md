@@ -9,7 +9,7 @@ Aplicación local de análisis comercial para consultar el desempeño de Brío e
 - Recuperación de evidencia del estudio de consumidor, observaciones de canal y reporte comercial.
 - Contraste de cifras calculadas frente a las del reporte.
 - Preguntas de seguimiento con conservación de filtros en la sesión.
-- Identificación de cobertura incompleta, valores faltantes y límites de causalidad.
+- Cobertura, limpieza y advertencias centralizadas en un panel izquierdo desplegable, con acciones documentadas por tabla.
 
 Los datos del paquete son sintéticos. La aplicación no reemplaza la validación humana de decisiones comerciales.
 
@@ -95,6 +95,8 @@ Abre `http://127.0.0.1:8501`. Si el puerto está ocupado, usa `python scripts/ru
 
 En el panel lateral, **Comprobar proveedor** realiza una solicitud real sin enviar datos del paquete. Muestra si responde el modelo o si el proveedor indica un problema de credenciales, cuota o disponibilidad. La comprobación usa una solicitud de la cuenta configurada.
 
+El registro local `data/runtime/chat_events.jsonl` guarda la hora UTC, un identificador aleatorio por consulta, la etapa, la duración en milisegundos, el resultado y el código HTTP cuando existe. Las etapas del flujo y los intentos fallidos del proveedor se registran aunque un reintento recupere la respuesta. El archivo rota cerca de 1 MiB y conserva una copia anterior. No contiene claves, preguntas, respuestas, documentos ni mensajes del SDK.
+
 La primera ejecución lee los archivos de `data/sources/`, crea la base SQLite en `data/runtime/` y prepara el corpus documental. La base local se reconstruye si cambia el CSV. El chat necesita una clave válida del modelo; sin ella la interfaz puede indicar que la función generativa no está configurada.
 
 ## Ejecutar las pruebas
@@ -117,7 +119,7 @@ La suite normal usa respuestas simuladas donde corresponde y no requiere una cla
 
 Los archivos del caso están copiados en `data/sources/`. `source_manifest.json` registra sus hashes SHA-256. La auditoría independiente del CSV está en `auditoria/` y la referencia calculada está en `auditoria/referencia_brio.json`.
 
-El análisis limita las ventas a Brío y a los meses válidos de enero a junio de 2026. Recorta espacios y normaliza variantes de la marca. No imputa valores faltantes. Los importes sin valor utilizable quedan fuera de los subtotales monetarios y reducen la cobertura informada. Los importes negativos se conservan con advertencia. Las cifras de la interfaz salen del motor local. Los fragmentos documentales sustentan las afirmaciones cualitativas y se muestran con referencias.
+El análisis limita las ventas a Brío y a los meses válidos de enero a junio de 2026. Recorta espacios y normaliza variantes de la marca. No imputa valores faltantes. Los importes sin valor utilizable quedan fuera de los subtotales monetarios y reducen la cobertura informada. Los importes negativos se conservan con advertencia. La tabla del chat presenta las cifras; la barra izquierda desplegable reúne reglas, cobertura, avisos y acciones de limpieza aplicadas a cada tabla. Los fragmentos documentales sustentan las afirmaciones cualitativas y se muestran con referencias.
 
 ## Estructura del proyecto
 

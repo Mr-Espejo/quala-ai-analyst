@@ -32,7 +32,7 @@ La matriz inicial en `docs/matriz_rf_inicial.md` conserva la línea base del pro
 | Evidencia de modelo real | RF02 original, RF04, RF05, RF06, paráfrasis RF02, RF07 nuevo/seguimiento y RF08. | **Cumple** |
 | Descripción técnica y límites | `docs/descripcion_tecnica.md`, decisiones y resumen de evaluaciones. | **Cumple** |
 | Guion de sustentación | `docs/guion_sustentacion.md` contiene ranking, contraste, seguimiento y cambio acotado defendible. | **Cumple** |
-| Paquete de entrega | `entrega_QualaChat_Brio_2026-11-27.zip`: 74 archivos; integridad comprobada; `.env`, credenciales, SQLite, entornos virtuales, cachés y metadata generada excluidos. | **Cumple** |
+| Paquete de entrega | `entrega_QualaChat_Brio_2026-11-27.zip`: 87 archivos; integridad comprobada; `.env`, credenciales, SQLite, entornos virtuales, cachés y metadata generada excluidos. | **Cumple** |
 
 ## Hallazgos y límites
 
@@ -42,6 +42,7 @@ La matriz inicial en `docs/matriz_rf_inicial.md` conserva la línea base del pro
 - Gemini directo tiene prioridad si la clave está presente. Un 401/429 directo no cambia automáticamente a Kie.ai; Kie es fallback cuando faltan claves directas. La ruta Kie.ai factura por tokens.
 - La cuenta local de Kie usa el modelo `gemini-3-8-flash-openai`. La variable `KIE_API_KEY` está en el `.env` local, que `.gitignore` excluye; no se guardó la clave en código, resultados ni paquete.
 - El T2 de Sur tiene cobertura parcial (78/79). Las ventas observadas no prueban por sí mismas por qué cayó la marca.
+- La interfaz centraliza reglas, limpieza, cobertura y acciones por tabla en la barra izquierda, contraída por defecto. El último resultado de 79 pruebas se obtuvo antes de esta reorganización; no se repitió la suite para este cambio visual.
 
 ## Comandos de verificación
 

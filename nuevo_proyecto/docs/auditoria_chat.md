@@ -26,6 +26,6 @@ La terminal heredaba una clave de Kie.ai distinta de la configurada en el archiv
 
 ## Mejoras posteriores
 
-1. Incorporar una comprobación explícita de conectividad del proveedor separada del estado de configuración. Registrar código HTTP y duración por etapa, omitiendo claves y contenido privado.
+1. Registrar código HTTP y duración por etapa sin guardar claves ni contenido privado. El panel ya ofrece una comprobación manual de conectividad separada del estado de configuración.
 2. Automatizar una prueba de navegador para el arranque y los estados de autenticación. Mantener pruebas con proveedor simulado para regresiones y un ensayo real separado para disponibilidad.
 3. Añadir preguntas de paráfrasis al conjunto de evaluación y comparar los extractos recuperados con las fuentes esperadas antes de cambiar la estrategia de búsqueda.

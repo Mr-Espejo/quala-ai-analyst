@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import io
+import logging
 from types import SimpleNamespace
 import urllib.error
 
@@ -23,12 +24,15 @@ from qualachat.contracts import (
 from qualachat.llm import (
     DEFAULT_KIE_MODEL,
     DEFAULT_MODEL,
+    ErrorKind,
     GeminiIntentAdapter,
     KieGeminiIntentAdapter,
     LLMConfigurationError,
     LLMServiceError,
+    ResilientIntentAdapter,
 )
 from qualachat import llm
+from qualachat.observability import log_execution_trace
 
 
 def _plan_json(**overrides: object) -> str:
@@ -54,16 +58,24 @@ class FakeModels:
         self,
         text: str | None = None,
         error: Exception | None = None,
+        error_sequence: list[Exception | None] | None = None,
         finish_reason: str | None = None,
     ) -> None:
         self.text = text
         self.error = error
+        self.error_sequence = list(error_sequence or [])
         self.finish_reason = finish_reason
         self.kwargs: dict[str, object] | None = None
+        self.calls = 0
 
     def generate_content(self, **kwargs: object) -> SimpleNamespace:
+        self.calls += 1
         self.kwargs = kwargs
-        if self.error:
+        if self.error_sequence:
+            error = self.error_sequence.pop(0)
+            if error is not None:
+                raise error
+        elif self.error is not None:
             raise self.error
         candidates = [SimpleNamespace(finish_reason=self.finish_reason)] if self.finish_reason else []
         return SimpleNamespace(text=self.text, candidates=candidates)
@@ -146,7 +158,9 @@ def test_adapter_factory_prefers_direct_gemini_then_uses_kie(monkeypatch: pytest
     monkeypatch.setattr(llm, "KieGeminiIntentAdapter", lambda: kie)
     monkeypatch.setenv("GEMINI_API_KEY", "direct-placeholder")
     monkeypatch.setenv("KIE_API_KEY", "kie-placeholder")
-    assert llm.create_intent_adapter() is direct
+    adapter = llm.create_intent_adapter()
+    assert isinstance(adapter, ResilientIntentAdapter)
+    assert adapter._primary is direct
 
     monkeypatch.delenv("GEMINI_API_KEY")
     monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
@@ -327,6 +341,200 @@ def test_temporary_503_is_explained_without_provider_diagnostics() -> None:
 
     assert exc_info.value.status_code == 503
     assert "sensitive provider diagnostic" not in str(exc_info.value)
+
+
+def test_transient_provider_failures_are_retried_once_with_safe_metadata(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class Overloaded(Exception):
+        code = 503
+
+    monkeypatch.setattr(llm.time, "sleep", lambda _seconds: None)
+    models = FakeModels(error_sequence=[Overloaded("private detail"), Overloaded("private detail")])
+    adapter = GeminiIntentAdapter(client=FakeClient(models))
+
+    with pytest.raises(LLMServiceError) as exc_info:
+        adapter.plan_intent("¿Qué región cayó más?")
+
+    assert models.calls == 2
+    assert exc_info.value.error_kind is ErrorKind.TRANSIENT
+    assert exc_info.value.attempts == 2
+    assert exc_info.value.provider == "Gemini"
+    assert "private detail" not in str(exc_info.value)
+
+
+def test_transient_provider_failure_can_succeed_on_bounded_retry(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class Overloaded(Exception):
+        code = 503
+
+    monkeypatch.setattr(llm.time, "sleep", lambda _seconds: None)
+    models = FakeModels(
+        _plan_json(),
+        error_sequence=[Overloaded("private detail"), None],
+    )
+    adapter = GeminiIntentAdapter(client=FakeClient(models))
+
+    result = adapter.plan_intent("¿Qué región cayó más?")
+
+    assert result.operations == [QueryOperation.RANK_REGIONS]
+    assert models.calls == 2
+
+
+def test_credentials_are_classified_clearly_without_retry_or_fallback() -> None:
+    class Unauthorized(Exception):
+        code = 401
+
+    models = FakeModels(error=Unauthorized("private auth detail"))
+    fallback_calls = 0
+
+    def forbidden_fallback() -> object:
+        nonlocal fallback_calls
+        fallback_calls += 1
+        raise AssertionError("credential failures must not trigger fallback")
+
+    adapter = ResilientIntentAdapter(
+        GeminiIntentAdapter(client=FakeClient(models)),
+        fallback_factory=forbidden_fallback,  # type: ignore[arg-type]
+    )
+
+    with pytest.raises(LLMServiceError, match="credencial.*rechazada") as exc_info:
+        adapter.plan_intent("¿Qué región cayó más?")
+
+    assert models.calls == 1
+    assert fallback_calls == 0
+    assert exc_info.value.error_kind is ErrorKind.AUTHENTICATION
+    assert exc_info.value.status_code == 401
+    assert exc_info.value.attempts == 1
+    assert "private auth detail" not in str(exc_info.value)
+
+
+def test_factory_uses_alternate_provider_only_after_transient_retries(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class Overloaded(Exception):
+        code = 503
+
+    class AlternateAdapter:
+        provider = "Kie.ai"
+        model = "gemini-3-8-flash-openai"
+
+        def plan_intent(self, question, *, context=None, is_follow_up=False):
+            del question, context, is_follow_up
+            return IntentPlan.model_validate_json(_plan_json())
+
+        def synthesize_evidence(self, question, evidence, *, computed_context=None):
+            del question, evidence, computed_context
+            raise AssertionError("unused in this test")
+
+    monkeypatch.setattr(llm.time, "sleep", lambda _seconds: None)
+    primary_models = FakeModels(error_sequence=[Overloaded("private"), Overloaded("private")])
+    primary = GeminiIntentAdapter(client=FakeClient(primary_models))
+    alternate = AlternateAdapter()
+    monkeypatch.setattr(llm, "GeminiIntentAdapter", lambda: primary)
+    monkeypatch.setattr(llm, "KieGeminiIntentAdapter", lambda: alternate)
+    monkeypatch.setenv("GEMINI_API_KEY", "direct-placeholder")
+    monkeypatch.setenv("KIE_API_KEY", "kie-placeholder")
+
+    adapter = llm.create_intent_adapter()
+
+    assert isinstance(adapter, ResilientIntentAdapter)
+    assert adapter.provider == "Gemini"
+    plan = adapter.plan_intent("¿Qué región cayó más?")
+    assert plan.operations == [QueryOperation.RANK_REGIONS]
+    assert primary_models.calls == 2
+    assert adapter.provider == "Kie.ai"
+    assert adapter.model == "gemini-3-8-flash-openai"
+
+
+def test_exhausted_fallback_error_reports_final_provider_and_total_attempts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class Overloaded(Exception):
+        code = 503
+
+    class AlternateAdapter:
+        provider = "Kie.ai"
+        model = "gemini-3-8-flash-openai"
+
+        def plan_intent(self, question, *, context=None, is_follow_up=False):
+            del question, context, is_follow_up
+            raise LLMServiceError(
+                "El servicio respondió temporalmente (HTTP 503).",
+                status_code=503,
+                error_kind=ErrorKind.TRANSIENT,
+                attempts=2,
+                provider=self.provider,
+            )
+
+    monkeypatch.setattr(llm.time, "sleep", lambda _seconds: None)
+    primary_models = FakeModels(error_sequence=[Overloaded("private"), Overloaded("private")])
+    primary = GeminiIntentAdapter(client=FakeClient(primary_models))
+    adapter = ResilientIntentAdapter(primary, fallback_factory=AlternateAdapter)  # type: ignore[arg-type]
+
+    with pytest.raises(LLMServiceError) as exc_info:
+        adapter.plan_intent("¿Qué región cayó más?")
+
+    assert exc_info.value.provider == "Kie.ai"
+    assert exc_info.value.error_kind is ErrorKind.TRANSIENT
+    assert exc_info.value.status_code == 503
+    assert exc_info.value.attempts == 4
+    assert adapter.provider == "Kie.ai"
+
+
+def test_invalid_model_output_is_not_retried_or_fallback_eligible() -> None:
+    fallback_calls = 0
+
+    def forbidden_fallback() -> object:
+        nonlocal fallback_calls
+        fallback_calls += 1
+        raise AssertionError("invalid model output must not trigger fallback")
+
+    adapter = ResilientIntentAdapter(
+        GeminiIntentAdapter(client=FakeClient(FakeModels(text="not-json"))),
+        fallback_factory=forbidden_fallback,  # type: ignore[arg-type]
+    )
+
+    with pytest.raises(LLMServiceError) as exc_info:
+        adapter.plan_intent("Consulta de prueba")
+
+    assert exc_info.value.error_kind is ErrorKind.INVALID_OUTPUT
+    assert exc_info.value.attempts == 1
+    assert fallback_calls == 0
+
+
+def test_execution_trace_logs_only_allowlisted_metadata(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.INFO, logger="qualachat.execution")
+
+    log_execution_trace(
+        execution_id="trace-123456",
+        provider="Gemini",
+        model="test-secret-api_key-value",
+        duration_ms=12.9,
+        result="partial",
+        error_kind="transient",
+        error_status=503,
+        operation=(QueryOperation.RANK_REGIONS,),
+        evidence_refs=["ev-0123456789ab", "private evidence text"],
+    )
+
+    assert len(caplog.records) == 1
+    record = caplog.records[0].execution_trace
+    assert record == {
+        "event": "execution_trace",
+        "execution_id": "trace-123456",
+        "provider": "Gemini",
+        "model": "unknown",
+        "duration_ms": 12,
+        "result": "partial",
+        "error_kind": "transient",
+        "error_status": 503,
+        "operation": "rank_regions",
+        "evidence_refs": ["ev-0123456789ab"],
+    }
+    assert "api_key" not in caplog.text
+    assert "private evidence text" not in caplog.text
 
 
 @pytest.mark.parametrize(

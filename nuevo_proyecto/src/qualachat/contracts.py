@@ -28,6 +28,13 @@ class QueryOperation(str, Enum):
     COMPARE_REPORT = "compare_report"
 
 
+class RankingFocus(str, Enum):
+    GREATEST_DECLINE = "greatest_decline"
+    SMALLEST_DECLINE = "smallest_decline"
+    ALL = "all"
+    OTHER_REGIONS = "other_regions"
+
+
 class Metric(str, Enum):
     NET_SALES_COP = "net_sales_cop"
     UNITS = "units"
@@ -61,6 +68,8 @@ class SessionContext(BaseModel):
     last_operation: QueryOperation | None = None
     last_metric: Metric | None = None
     last_group_by: list[Dimension] = Field(default_factory=list, max_length=3)
+    last_rank_focus: RankingFocus | None = None
+    last_rank_regions: list[str] = Field(default_factory=list, max_length=5)
 
 
 class IntentPlan(BaseModel):
@@ -72,6 +81,7 @@ class IntentPlan(BaseModel):
     operations: list[QueryOperation] = Field(default_factory=list, max_length=3)
     metric: Metric | None = None
     group_by: list[Dimension] = Field(default_factory=list, max_length=3)
+    ranking_focus: RankingFocus | None = None
     filters: QueryFilters = Field(default_factory=QueryFilters)
     include_document_evidence: bool = False
     document_query: str | None = Field(default=None, max_length=1000)
@@ -95,6 +105,8 @@ class IntentPlan(BaseModel):
             QueryOperation.COMPARE_REPORT,
         }
         operation_set = set(self.operations)
+        if self.ranking_focus is not None and QueryOperation.RANK_REGIONS not in operation_set:
+            raise ValueError("ranking_focus requiere la operación rank_regions")
 
         if self.classification in {
             QueryClassification.AMBIGUOUS,

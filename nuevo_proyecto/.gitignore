@@ -2,6 +2,7 @@
 __pycache__/
 *.py[cod]
 *.sqlite3
+data/runtime/
 *.db
 .env
 .streamlit/secrets.toml

@@ -9,7 +9,9 @@ from datetime import datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
 from enum import Enum
 from pathlib import Path
-from typing import Any, Protocol, Sequence
+from time import perf_counter
+from typing import Any, Callable, Protocol, Sequence
+from uuid import uuid4
 
 from qualachat.analytics import (
     ComparisonResult,
@@ -29,6 +31,7 @@ from qualachat.contracts import (
     QueryClassification,
     QueryFilters,
     QueryOperation,
+    RankingFocus,
     SessionContext,
 )
 from qualachat.documents import (
@@ -38,11 +41,14 @@ from qualachat.documents import (
     validate_citations,
 )
 from qualachat.llm import (
+    ErrorKind,
     LLMConfigurationError,
     LLMError,
     LLMServiceError,
     create_intent_adapter,
 )
+from qualachat.observability import log_execution_trace
+from qualachat.workflow import WorkflowNode, WorkflowState, build_assistant_graph
 
 
 class ResponseStatus(str, Enum):
@@ -51,6 +57,24 @@ class ResponseStatus(str, Enum):
     CLARIFICATION = "clarification"
     OUT_OF_SCOPE = "out_of_scope"
     ERROR = "error"
+
+
+class ProgressStage(str, Enum):
+    STARTED = "started"
+    INTERPRETING = "interpreting"
+    CALCULATING = "calculating"
+    ANALYSIS_READY = "analysis_ready"
+    RETRIEVING = "retrieving"
+    SYNTHESIZING = "synthesizing"
+    VALIDATING = "validating"
+    COMPLETED = "completed"
+
+
+@dataclass(frozen=True, slots=True)
+class ProgressUpdate:
+    stage: ProgressStage
+    message: str
+    partial_response: AssistantResponse | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,6 +105,8 @@ class AssistantResponse:
     context: SessionContext | None = None
     provider: str | None = None
     model: str | None = None
+    execution_id: str | None = None
+    duration_ms: int = 0
     completed_at_utc: str = ""
 
 
@@ -322,7 +348,7 @@ def _needs_calculation_context(question: str, operations: set[QueryOperation]) -
 
 
 class AssistantService:
-    """Single-process coordinator; the model plans and explains, code computes."""
+    """Facade over an explicit graph; the model plans and explains, code computes."""
 
     def __init__(
         self,
@@ -344,217 +370,533 @@ class AssistantService:
         question: str,
         *,
         context: SessionContext | None = None,
+        on_progress: Callable[[ProgressUpdate], None] | None = None,
     ) -> AssistantResponse:
         clean_question = question.strip() if isinstance(question, str) else ""
+        execution_id = uuid4().hex
+        started = perf_counter()
         timestamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
-        if not clean_question:
-            return self._response(ResponseStatus.CLARIFICATION, clean_question, "Escribe una pregunta para iniciar el análisis.", timestamp=timestamp, context=context)
-        if self.llm is None:
+        adapter_holder: dict[str, IntentAdapter] = {}
+
+        messages = {
+            ProgressStage.STARTED: "Consulta recibida.",
+            ProgressStage.INTERPRETING: "Interpretando la consulta.",
+            ProgressStage.CALCULATING: "Calculando con el motor local.",
+            ProgressStage.ANALYSIS_READY: "El cálculo está listo; continúo con la evidencia.",
+            ProgressStage.RETRIEVING: "Recuperando evidencia documental.",
+            ProgressStage.SYNTHESIZING: "Preparando la síntesis basada en evidencia.",
+            ProgressStage.VALIDATING: "Validando las referencias recuperadas.",
+            ProgressStage.COMPLETED: "Respuesta lista.",
+        }
+
+        def emit(
+            stage: ProgressStage,
+            *,
+            partial_response: AssistantResponse | None = None,
+        ) -> None:
+            if on_progress is None:
+                return
             try:
-                adapter: IntentAdapter = create_intent_adapter()
-            except LLMConfigurationError as exc:
-                return self._response(
-                    ResponseStatus.ERROR,
-                    clean_question,
-                    "Falta configurar el proveedor de IA para interpretar la consulta.",
-                    error_message=str(exc),
-                    timestamp=timestamp,
-                    context=context,
-                    provider="Gemini/Kie.ai",
+                on_progress(ProgressUpdate(stage, messages[stage], partial_response))
+            except Exception:
+                # A disconnected UI must not cancel the underlying request.
+                return
+
+        def response_from(
+            state: WorkflowState,
+            *,
+            status: ResponseStatus | None = None,
+            summary: str | None = None,
+            final_timestamp: str | None = None,
+        ) -> AssistantResponse:
+            selected_status = status or ResponseStatus(state.get("status", ResponseStatus.ANSWERED.value))
+            analysis = state.get("analysis")
+            report_comparison = state.get("report_comparison", ())
+            if summary is None:
+                summary = state.get("summary") or self._summary(
+                    analysis,
+                    report_comparison=report_comparison,
                 )
-        else:
-            adapter = self.llm
-
-        try:
-            plan = adapter.plan_intent(
-                clean_question,
-                context=context,
-                is_follow_up=bool(context and context.last_question),
-            )
-        except LLMError as exc:
             return self._response(
-                ResponseStatus.ERROR,
+                selected_status,
                 clean_question,
-                "No se pudo interpretar la consulta. Puedes reintentar.",
-                error_message=str(exc),
-                timestamp=timestamp,
-                context=context,
-                plan_model=adapter.model,
-                provider=getattr(adapter, "provider", "Gemini"),
-                provider_error_status=exc.status_code if isinstance(exc, LLMServiceError) else None,
+                summary,
+                plan=state.get("plan"),
+                analysis=analysis,
+                report_comparison=report_comparison,
+                evidence=state.get("evidence", ()),
+                explanation=state.get("explanation"),
+                citation_checks=state.get("citation_checks", ()),
+                warning_items=state.get("warnings", ()),
+                clarification_question=state.get("clarification_question"),
+                out_of_scope_reason=state.get("out_of_scope_reason"),
+                error_message=state.get("error_message"),
+                provider_error_status=state.get("provider_error_status"),
+                timestamp=final_timestamp or timestamp,
+                context=state.get("next_context") or context,
+                plan_model=state.get("model"),
+                provider=state.get("provider") or "Gemini",
+                execution_id=execution_id,
+                duration_ms=int((perf_counter() - started) * 1000),
             )
 
-        if plan.classification == QueryClassification.AMBIGUOUS:
-            return self._response(
-                ResponseStatus.CLARIFICATION,
-                clean_question,
-                "Necesito una precisión antes de calcular.",
-                plan=plan,
-                clarification_question=plan.clarification_question,
-                timestamp=timestamp,
-                context=context,
-                plan_model=adapter.model,
-                provider=getattr(adapter, "provider", "Gemini"),
-            )
-        if plan.classification == QueryClassification.OUT_OF_SCOPE:
-            return self._response(
-                ResponseStatus.OUT_OF_SCOPE,
-                clean_question,
-                "El paquete no contiene los datos necesarios para esa consulta.",
-                plan=plan,
-                out_of_scope_reason=plan.out_of_scope_reason,
-                timestamp=timestamp,
-                context=context,
-                plan_model=adapter.model,
-                provider=getattr(adapter, "provider", "Gemini"),
-            )
+        def set_error(
+            state: WorkflowState,
+            *,
+            kind: str,
+            message: str,
+            provider_status: int | None = None,
+        ) -> dict[str, object]:
+            partial = state.get("analysis") is not None
+            return {
+                "route": "partial" if partial else "error",
+                "status": ResponseStatus.PARTIAL.value if partial else ResponseStatus.ERROR.value,
+                "error_kind": kind,
+                "error_message": message,
+                "provider_error_status": provider_status,
+            }
 
-        try:
-            merged_filters = self._merge_filters(plan, context)
-            canonical_filters = validate_filters(merged_filters)
-        except QueryValidationError as exc:
-            return self._response(
-                ResponseStatus.CLARIFICATION,
-                clean_question,
-                "No pude validar los filtros propuestos.",
-                plan=plan,
-                clarification_question=str(exc),
-                timestamp=timestamp,
-                context=context,
-                plan_model=adapter.model,
-                provider=getattr(adapter, "provider", "Gemini"),
-            )
+        def interpret(state: WorkflowState) -> dict[str, object]:
+            emit(ProgressStage.INTERPRETING)
+            if not clean_question:
+                return {
+                    "route": "clarification",
+                    "status": ResponseStatus.CLARIFICATION.value,
+                    "summary": "Escribe una pregunta para iniciar el análisis.",
+                }
 
-        selected_metric = self._select_metric(plan, context, clean_question)
-        selected_group_by = self._select_grouping(plan, context)
-        operations = set(plan.operations)
-        needs_documents = (
-            plan.include_document_evidence
-            or QueryOperation.SEARCH_DOCUMENTS in operations
-            or QueryOperation.COMPARE_REPORT in operations
-        )
-        if _is_deterioration_or_causality_question(clean_question):
-            needs_documents = True
-
-        analysis: ComparisonResult | RankingResult | None = None
-        extra_warnings: list[str] = []
-        try:
-            if QueryOperation.RANK_REGIONS in operations or QueryOperation.COMPARE_REPORT in operations:
-                analysis = rank_regions(
-                    self.database,
-                    metric=selected_metric,
-                    filters=merged_filters,
-                )
-            elif (
-                QueryOperation.COMPARE_PERIODS in operations
-                or QueryOperation.BREAKDOWN in operations
+            if (
+                context and context.last_rank_focus is not None
+                and re.fullmatch(r"[¿?¡!\s]*(?:y\s+)?(?:las|los)\s+(?:otras|otros|demás|demas)[¿?¡!.\s]*", clean_question, re.IGNORECASE)
             ):
-                analysis = compare_periods(
-                    self.database,
-                    metric=selected_metric,
-                    filters=merged_filters,
-                    group_by=selected_group_by,
+                plan = IntentPlan(
+                    classification=QueryClassification.QUANTITATIVE,
+                    operations=[QueryOperation.RANK_REGIONS],
+                    metric=context.last_metric,
+                    ranking_focus=RankingFocus.OTHER_REGIONS,
+                    follow_up_reference=True,
                 )
-            elif _is_deterioration_or_causality_question(clean_question):
-                analysis = rank_regions(
-                    self.database,
-                    metric=selected_metric,
-                    filters=merged_filters,
-                )
-        except (QueryValidationError, sqlite3.Error, OSError):
-            return self._response(
-                ResponseStatus.ERROR,
-                clean_question,
-                "No se pudo completar el cálculo con la base local.",
-                plan=plan,
-                error_message="Revisa la ingesta de ventas y vuelve a intentar.",
-                timestamp=timestamp,
-                context=context,
-                plan_model=adapter.model,
-                provider=getattr(adapter, "provider", "Gemini"),
-            )
+                return {"plan": plan, "route": "continue", "provider": "Motor local"}
 
-        evidence: list[EvidenceChunk] = []
-        if needs_documents:
-            document_query = plan.document_query or clean_question
+            adapter = self.llm
+            if adapter is None:
+                try:
+                    adapter = create_intent_adapter()
+                except LLMConfigurationError as exc:
+                    return {
+                        **set_error(state, kind=ErrorKind.UNKNOWN.value, message=str(exc)),
+                        "provider": "Gemini/Kie.ai",
+                        "status": ResponseStatus.ERROR.value,
+                        "summary": "Falta configurar el proveedor de IA para interpretar la consulta.",
+                    }
+            adapter_holder["adapter"] = adapter
+            provider = getattr(adapter, "provider", "Gemini")
+            try:
+                plan = adapter.plan_intent(
+                    clean_question,
+                    context=context,
+                    is_follow_up=bool(context and context.last_question),
+                )
+            except LLMError as exc:
+                provider = getattr(adapter, "provider", provider)
+                model = getattr(adapter, "model", None)
+                provider = getattr(exc, "provider", None) or provider
+                return {
+                    **set_error(
+                        state,
+                        kind=exc.error_kind.value if isinstance(exc, LLMServiceError) else ErrorKind.UNKNOWN.value,
+                        message=str(exc),
+                        provider_status=exc.status_code if isinstance(exc, LLMServiceError) else None,
+                    ),
+                    "provider": provider,
+                    "model": model,
+                    "status": ResponseStatus.ERROR.value,
+                    "summary": "No se pudo interpretar la consulta. Puedes reintentar.",
+                }
+            provider = getattr(adapter, "provider", provider)
+            model = getattr(adapter, "model", None)
+
+            if plan.classification == QueryClassification.AMBIGUOUS:
+                return {
+                    "plan": plan,
+                    "route": "clarification",
+                    "status": ResponseStatus.CLARIFICATION.value,
+                    "summary": "Necesito una precisión antes de calcular.",
+                    "clarification_question": plan.clarification_question,
+                    "provider": provider,
+                    "model": model,
+                }
+            if plan.classification == QueryClassification.OUT_OF_SCOPE:
+                return {
+                    "plan": plan,
+                    "route": "out_of_scope",
+                    "status": ResponseStatus.OUT_OF_SCOPE.value,
+                    "summary": "El paquete no contiene los datos necesarios para esa consulta.",
+                    "out_of_scope_reason": plan.out_of_scope_reason,
+                    "provider": provider,
+                    "model": model,
+                }
+            return {
+                "plan": plan,
+                "route": "continue",
+                "provider": getattr(adapter, "provider", provider),
+                "model": getattr(adapter, "model", None),
+            }
+
+        def validate_plan(state: WorkflowState) -> dict[str, object]:
+            plan = state.get("plan")
+            if plan is None:
+                return set_error(state, kind=ErrorKind.UNKNOWN.value, message="No se recibió un plan válido para continuar.")
+            try:
+                merged_filters = self._merge_filters(plan, context)
+                validate_filters(merged_filters)
+            except QueryValidationError as exc:
+                return {
+                    "route": "clarification",
+                    "status": ResponseStatus.CLARIFICATION.value,
+                    "summary": "No pude validar los filtros propuestos.",
+                    "clarification_question": str(exc),
+                }
+
+            selected_metric = self._select_metric(plan, context, clean_question)
+            selected_group_by = self._select_grouping(plan, context)
+            operations = frozenset(plan.operations)
+            needs_documents = (
+                plan.include_document_evidence
+                or QueryOperation.SEARCH_DOCUMENTS in operations
+                or QueryOperation.COMPARE_REPORT in operations
+                or _is_deterioration_or_causality_question(clean_question)
+            )
+            return {
+                "route": "continue",
+                "filters": merged_filters,
+                "metric": selected_metric,
+                "group_by": selected_group_by,
+                "operations": operations,
+                "needs_documents": needs_documents,
+                "analysis": None,
+                "evidence": [],
+                "report_comparison": (),
+                "explanation": None,
+                "citation_checks": (),
+                "warnings": [],
+                "next_context": self._next_context(
+                    clean_question,
+                    plan,
+                    merged_filters,
+                    selected_metric,
+                    selected_group_by,
+                ),
+            }
+
+        def calculate(state: WorkflowState) -> dict[str, object]:
+            emit(ProgressStage.CALCULATING)
+            plan = state["plan"]
+            operations = set(state.get("operations", ()))
+            selected_metric = state["metric"]
+            selected_group_by = state.get("group_by", ())
+            merged_filters = state.get("filters", {})
+            analysis: ComparisonResult | RankingResult | None = None
+            try:
+                if QueryOperation.RANK_REGIONS in operations or QueryOperation.COMPARE_REPORT in operations:
+                    focus = plan.ranking_focus
+                    if QueryOperation.COMPARE_REPORT in operations:
+                        focus = RankingFocus.GREATEST_DECLINE
+                    elif re.search(
+                        r"\b(?:menor\s+ca[ií]da|ca[ií]da\s+m[aá]s\s+(?:leve|pequeña))\b",
+                        clean_question,
+                        re.IGNORECASE,
+                    ):
+                        focus = RankingFocus.SMALLEST_DECLINE
+                    elif focus is None and plan.follow_up_reference and context:
+                        focus = context.last_rank_focus
+                    analysis = rank_regions(
+                        self.database,
+                        metric=selected_metric,
+                        filters=merged_filters,
+                        focus=focus or RankingFocus.GREATEST_DECLINE,
+                        excluded_regions=(
+                            tuple(context.last_rank_regions)
+                            if focus is RankingFocus.OTHER_REGIONS and context
+                            else ()
+                        ),
+                    )
+                elif (
+                    QueryOperation.COMPARE_PERIODS in operations
+                    or QueryOperation.BREAKDOWN in operations
+                ):
+                    analysis = compare_periods(
+                        self.database,
+                        metric=selected_metric,
+                        filters=merged_filters,
+                        group_by=selected_group_by,
+                    )
+                elif _is_deterioration_or_causality_question(clean_question):
+                    analysis = rank_regions(
+                        self.database,
+                        metric=selected_metric,
+                        filters=merged_filters,
+                    )
+            except (QueryValidationError, sqlite3.Error, OSError):
+                return {
+                    **set_error(
+                        state,
+                        kind=ErrorKind.UNKNOWN.value,
+                        message="Revisa la ingesta de ventas y vuelve a intentar.",
+                    ),
+                    "status": ResponseStatus.ERROR.value,
+                    "summary": "No se pudo completar el cálculo con la base local.",
+                    "next_context": context,
+                }
+
+            warnings = list(state.get("warnings", []))
+            comparison = _comparison_of(analysis)
+            if comparison is not None:
+                warnings.extend(comparison.warnings)
+                for row in comparison.rows:
+                    warnings.extend(row.warnings)
+            if isinstance(analysis, RankingResult) and any(not row.comparable for row in analysis.leaders):
+                warnings.append("La región líder tiene cobertura parcial; el ranking se basa en los importes observados.")
+
+            update: dict[str, object] = {
+                "analysis": analysis,
+                "warnings": list(dict.fromkeys(warnings)),
+            }
+            if isinstance(analysis, RankingResult) and state.get("next_context") is not None:
+                last_regions = (
+                    list(analysis.excluded_regions)
+                    if analysis.focus is RankingFocus.OTHER_REGIONS
+                    else [row.groups["region"] for row in analysis.leaders]
+                )
+                update["next_context"] = state["next_context"].model_copy(update={
+                    "last_rank_focus": analysis.focus,
+                    "last_rank_regions": last_regions,
+                })
+            if analysis is not None:
+                partial = response_from(
+                    {**state, **update},
+                    status=ResponseStatus.ANSWERED,
+                    summary=self._summary(analysis, report_comparison=()),
+                )
+                emit(ProgressStage.ANALYSIS_READY, partial_response=partial)
+            return update
+
+        def retrieve_evidence(state: WorkflowState) -> dict[str, object]:
+            if not state.get("needs_documents"):
+                return {"evidence": [], "report_comparison": ()}
+            emit(ProgressStage.RETRIEVING)
+            plan = state["plan"]
+            operations = set(state.get("operations", ()))
             evidence = _retrieve_case_evidence(
                 self.corpus,
                 clean_question,
-                document_query,
+                plan.document_query or clean_question,
                 compare_report=QueryOperation.COMPARE_REPORT in operations,
             )
+            warnings = list(state.get("warnings", []))
             if not evidence:
-                extra_warnings.append("No se recuperaron fragmentos documentales para esta pregunta.")
+                warnings.append("No se recuperaron fragmentos documentales para esta pregunta.")
+            report_comparison: tuple[ReportComparisonRow, ...] = ()
+            if QueryOperation.COMPARE_REPORT in operations:
+                report_comparison = _report_contrast(evidence, state.get("analysis"))
+            return {
+                "evidence": evidence,
+                "report_comparison": report_comparison,
+                "warnings": warnings,
+            }
 
-        report_comparison = _report_contrast(evidence, analysis) if QueryOperation.COMPARE_REPORT in operations else ()
-
-        explanation: ExplanationDraft | None = None
-        checks: tuple[CitationValidation, ...] = ()
-        if evidence:
+        def synthesize(state: WorkflowState) -> dict[str, object]:
+            evidence = state.get("evidence", [])
+            if not evidence:
+                return {"route": "finalize"}
+            emit(ProgressStage.SYNTHESIZING)
+            adapter = adapter_holder.get("adapter")
+            if adapter is None:
+                return set_error(state, kind=ErrorKind.UNKNOWN.value, message="No hay un proveedor de síntesis disponible.")
             try:
                 explanation = adapter.synthesize_evidence(
                     clean_question,
                     evidence,
                     computed_context=(
-                        _calculation_context(analysis)
-                        if _needs_calculation_context(clean_question, operations)
+                        _calculation_context(state.get("analysis"))
+                        if _needs_calculation_context(clean_question, set(state.get("operations", ())))
                         else None
                     ),
                 )
-                citation_error, checks = _claim_validation_error(explanation, evidence)
-                if citation_error:
-                    raise LLMServiceError(citation_error)
             except LLMError as exc:
-                extra_warnings.append(str(exc))
-                status = ResponseStatus.PARTIAL if analysis is not None else ResponseStatus.ERROR
-                return self._response(
-                    status,
-                    clean_question,
-                    self._summary(analysis, report_comparison=report_comparison),
-                    plan=plan,
-                    analysis=analysis,
-                    report_comparison=report_comparison,
-                    evidence=tuple(evidence),
-                    citation_checks=checks,
-                    warning_items=extra_warnings,
-                    error_message=str(exc),
-                    timestamp=timestamp,
-                    context=self._next_context(clean_question, plan, merged_filters, selected_metric, selected_group_by),
-                    plan_model=adapter.model,
-                    provider=getattr(adapter, "provider", "Gemini"),
-                    provider_error_status=exc.status_code if isinstance(exc, LLMServiceError) else None,
+                provider = getattr(adapter, "provider", state.get("provider"))
+                model = getattr(adapter, "model", state.get("model"))
+                provider = getattr(exc, "provider", None) or provider
+                warnings = [*state.get("warnings", []), str(exc)]
+                return {
+                    **set_error(
+                        state,
+                        kind=exc.error_kind.value if isinstance(exc, LLMServiceError) else ErrorKind.UNKNOWN.value,
+                        message=str(exc),
+                        provider_status=exc.status_code if isinstance(exc, LLMServiceError) else None,
+                    ),
+                    "status": (
+                        ResponseStatus.PARTIAL.value
+                        if state.get("analysis") is not None
+                        else ResponseStatus.ERROR.value
+                    ),
+                    "provider": provider,
+                    "model": model,
+                    "warnings": warnings,
+                }
+            return {
+                "explanation": explanation,
+                "route": "continue",
+                "provider": getattr(adapter, "provider", state.get("provider")),
+                "model": getattr(adapter, "model", state.get("model")),
+            }
+
+        def validate_claim_citations(state: WorkflowState) -> dict[str, object]:
+            explanation = state.get("explanation")
+            if explanation is None:
+                return {"citation_checks": (), "route": state.get("route", "finalize")}
+            emit(ProgressStage.VALIDATING)
+            citation_error, checks = _claim_validation_error(explanation, state.get("evidence", []))
+            if citation_error:
+                warnings = [*state.get("warnings", []), citation_error]
+                return {
+                    **set_error(state, kind=ErrorKind.INVALID_OUTPUT.value, message=citation_error),
+                    "status": (
+                        ResponseStatus.PARTIAL.value
+                        if state.get("analysis") is not None
+                        else ResponseStatus.ERROR.value
+                    ),
+                    "warnings": warnings,
+                    "explanation": None,
+                    "citation_checks": checks,
+                }
+            return {"citation_checks": checks, "route": "finalize"}
+
+        def handle_error(state: WorkflowState) -> dict[str, object]:
+            analysis = state.get("analysis")
+            status = ResponseStatus.PARTIAL if analysis is not None else ResponseStatus.ERROR
+            error_message = state.get("error_message") or "No se pudo completar la consulta. Puedes reintentar."
+            warnings = list(state.get("warnings", []))
+            if error_message not in warnings:
+                warnings.append(error_message)
+            summary = state.get("summary")
+            if not summary:
+                summary = (
+                    self._summary(analysis, report_comparison=state.get("report_comparison", ()))
+                    if analysis is not None
+                    else "No se pudo completar la consulta. Puedes reintentar."
                 )
+            return {
+                "status": status.value,
+                "summary": summary,
+                "error_message": error_message,
+                "warnings": warnings,
+            }
 
-        if QueryOperation.COMPARE_REPORT in operations and not report_comparison:
-            extra_warnings.append("No fue posible extraer una tabla regional del reporte para el contraste.")
+        def finalize(state: WorkflowState) -> dict[str, object]:
+            route = state.get("route")
+            status = ResponseStatus(state.get("status", ResponseStatus.ANSWERED.value))
+            if status in {ResponseStatus.CLARIFICATION, ResponseStatus.OUT_OF_SCOPE, ResponseStatus.ERROR, ResponseStatus.PARTIAL}:
+                return {"status": status.value, "warnings": list(dict.fromkeys(state.get("warnings", [])))}
 
-        comparison = _comparison_of(analysis)
-        if comparison:
-            extra_warnings.extend(comparison.warnings)
-            for row in comparison.rows:
-                extra_warnings.extend(row.warnings)
-        if isinstance(analysis, RankingResult) and any(not row.comparable for row in analysis.leaders):
-            extra_warnings.append("La región líder tiene cobertura parcial; el ranking se basa en los importes observados.")
+            analysis = state.get("analysis")
+            report_comparison = state.get("report_comparison", ())
+            warnings = list(state.get("warnings", []))
+            operations = set(state.get("operations", ()))
+            if QueryOperation.COMPARE_REPORT in operations and not report_comparison:
+                warnings.append("No fue posible extraer una tabla regional del reporte para el contraste.")
+            comparison = _comparison_of(analysis)
+            if comparison:
+                warnings.extend(comparison.warnings)
+                for row in comparison.rows:
+                    warnings.extend(row.warnings)
+            if isinstance(analysis, RankingResult) and any(not row.comparable for row in analysis.leaders):
+                warnings.append("La región líder tiene cobertura parcial; el ranking se basa en los importes observados.")
 
-        summary = self._summary(analysis, report_comparison=report_comparison)
-        if explanation and explanation.claims and not report_comparison:
-            summary = "La síntesis usa los fragmentos citados; las cifras oficiales aparecen en la tabla calculada por el motor."
-        return self._response(
-            ResponseStatus.ANSWERED,
-            clean_question,
-            summary,
-            plan=plan,
-            analysis=analysis,
-            report_comparison=report_comparison,
-            evidence=tuple(evidence),
-            explanation=explanation,
-            citation_checks=checks,
-            warning_items=extra_warnings,
-            timestamp=timestamp,
-            context=self._next_context(clean_question, plan, merged_filters, selected_metric, selected_group_by),
-            plan_model=adapter.model,
-            provider=getattr(adapter, "provider", "Gemini"),
+            summary = self._summary(analysis, report_comparison=report_comparison)
+            explanation = state.get("explanation")
+            if explanation and explanation.claims and not report_comparison:
+                summary = "La síntesis usa los fragmentos citados; las cifras oficiales aparecen en la tabla calculada por el motor."
+            return {
+                "status": ResponseStatus.ANSWERED.value,
+                "summary": summary,
+                "warnings": list(dict.fromkeys(warnings)),
+            }
+
+        def guarded(node: WorkflowNode) -> WorkflowNode:
+            def run(state: WorkflowState) -> dict[str, object]:
+                try:
+                    return dict(node(state))
+                except Exception:
+                    return {
+                        **set_error(
+                            state,
+                            kind=ErrorKind.UNKNOWN.value,
+                            message="No se pudo completar una etapa del flujo. Puedes reintentar.",
+                        ),
+                        "status": (
+                            ResponseStatus.PARTIAL.value
+                            if state.get("analysis") is not None
+                            else ResponseStatus.ERROR.value
+                        ),
+                    }
+            return run
+
+        nodes: dict[str, WorkflowNode] = {
+            "interpret": guarded(interpret),
+            "validate": guarded(validate_plan),
+            "calculate": guarded(calculate),
+            "retrieve": guarded(retrieve_evidence),
+            "synthesize": guarded(synthesize),
+            "validate_citations": guarded(validate_claim_citations),
+            "handle_error": guarded(handle_error),
+            "finalize": guarded(finalize),
+        }
+        initial_state: WorkflowState = {
+            "question": clean_question,
+            "context": context,
+            "route": "continue",
+            "warnings": [],
+        }
+        emit(ProgressStage.STARTED)
+        try:
+            final_state = initial_state
+            graph = build_assistant_graph(nodes)
+            # Consume LangGraph's state stream internally. Only the fixed
+            # progress events emitted by our nodes reach the UI; graph state
+            # may contain question text, evidence, and provider context.
+            for streamed_state in graph.stream(initial_state, stream_mode="values"):
+                final_state = streamed_state
+        except Exception:
+            final_state = {
+                **initial_state,
+                "route": "error",
+                "error_kind": ErrorKind.UNKNOWN.value,
+                "error_message": "No se pudo completar la consulta. Puedes reintentar.",
+                "status": ResponseStatus.ERROR.value,
+                "summary": "No se pudo completar la consulta.",
+            }
+        response = response_from(
+            final_state,
+            final_timestamp=datetime.now(timezone.utc).isoformat(timespec="seconds"),
         )
+        try:
+            log_execution_trace(
+                execution_id=execution_id,
+                provider=final_state.get("provider"),
+                model=final_state.get("model"),
+                duration_ms=response.duration_ms,
+                result=response.status.value,
+                error_kind=final_state.get("error_kind"),
+                error_status=response.provider_error_status,
+                operation=",".join(sorted(item.value for item in final_state.get("operations", ()))) or None,
+                evidence_refs=tuple(item.id for item in final_state.get("evidence", ())),
+            )
+        except Exception:
+            # Observability is best effort and must not change a response.
+            pass
+        emit(ProgressStage.COMPLETED, partial_response=response)
+        return response
 
     @staticmethod
     def _merge_filters(plan: IntentPlan, context: SessionContext | None) -> dict[str, str]:
@@ -625,6 +967,14 @@ class AssistantService:
         if isinstance(analysis, RankingResult):
             if analysis.insufficient_comparable_regions:
                 summary = "No hay datos válidos de T1 y T2 suficientes para comparar las regiones."
+            elif analysis.focus in {RankingFocus.ALL, RankingFocus.OTHER_REGIONS}:
+                entries = [
+                    f"{row.groups['region']} ({format_percent(row.variation_percent)})"
+                    for row in analysis.comparison.rows
+                    if row.groups["region"] not in analysis.excluded_regions
+                ]
+                label = "Otras regiones" if analysis.excluded_regions else "Variación por región"
+                summary = f"{label}: {', '.join(entries)}." if entries else "No hay otras regiones con estos filtros."
             elif analysis.no_region_declined:
                 summary = "Ninguna región tuvo caída en los importes comparables observados."
             else:
@@ -632,7 +982,8 @@ class AssistantService:
                     f"{row.groups.get('region', 'Región sin nombre')} ({format_percent(row.variation_percent)})"
                     for row in analysis.leaders
                 )
-                summary = f"Mayor caída porcentual observada: {leader_text}."
+                direction = "Menor" if analysis.focus is RankingFocus.SMALLEST_DECLINE else "Mayor"
+                summary = f"{direction} caída porcentual observada: {leader_text}."
         else:
             if not analysis.rows:
                 summary = "No hay observaciones que cumplan los filtros para comparar T1 y T2."
@@ -677,6 +1028,8 @@ class AssistantService:
         context: SessionContext | None = None,
         plan_model: str | None = None,
         provider: str = "Gemini",
+        execution_id: str | None = None,
+        duration_ms: int = 0,
     ) -> AssistantResponse:
         return AssistantResponse(
             status=status,
@@ -696,6 +1049,8 @@ class AssistantService:
             context=context,
             provider=provider if plan_model else None,
             model=plan_model,
+            execution_id=execution_id,
+            duration_ms=duration_ms,
             completed_at_utc=timestamp or datetime.now(timezone.utc).isoformat(timespec="seconds"),
         )
 

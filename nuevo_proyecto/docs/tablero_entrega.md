@@ -21,5 +21,6 @@ Fecha de corte: 2026-11-27. La matriz inicial conserva la línea base previa al 
 - Instalación limpia Python 3.12.10: `pip check` limpio y **79 pruebas aprobadas**; evidencia en `docs/evidence/clean_install.txt`.
 - Aplicación local: HTTP 200 en `/` y `/_stcore/health`; evidencia en `docs/evidence/app_smoke.txt`.
 - Fuentes: seis copias originales coinciden por SHA-256 con el manifiesto.
-- ZIP de entrega: `entrega_QualaChat_Brio_2026-11-27.zip`, 74 archivos; integridad aprobada y escaneo interno confirmó exclusión de `.env`, valores de claves, base local, entornos virtuales y cachés.
+- ZIP de entrega: `entrega_QualaChat_Brio_2026-11-27.zip`, 87 archivos; integridad aprobada y escaneo interno confirmó exclusión de `.env`, valores de claves, base local, entornos virtuales y cachés.
 - `.env`, secretos, SQLite local, entornos virtuales y cachés deben quedar excluidos del ZIP.
+- Reglas, advertencias, cobertura y acciones de limpieza se centralizaron en la barra izquierda, contraída por defecto; las 79 pruebas registradas corresponden a la versión anterior a este cambio visual.

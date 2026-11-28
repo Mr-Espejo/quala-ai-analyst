@@ -5,14 +5,49 @@ from types import SimpleNamespace
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from qualachat import service
-from qualachat.analytics import rank_regions
+from qualachat import llm, service
+from qualachat.analytics import compare_periods, rank_regions
 from qualachat.contracts import SessionContext
 from qualachat.documents import EvidenceChunk
-from qualachat.llm import GeminiIntentAdapter
+from qualachat.llm import GeminiIntentAdapter, LLMServiceError
 from qualachat.service import AssistantResponse, AssistantService, ResponseStatus
 
 PROJECT = Path(__file__).resolve().parents[1]
+
+
+@pytest.mark.parametrize(
+    ("status", "level", "message"),
+    [
+        (None, "success", "Proveedor disponible"),
+        (401, "error", "Credencial rechazada"),
+        (403, "error", "acceso denegado"),
+        (429, "warning", "Límite de cuota"),
+        (503, "warning", "Fallo temporal"),
+        (504, "warning", "Fallo temporal"),
+    ],
+)
+def test_provider_check_shows_safe_status_without_automatic_requests(monkeypatch, status, level, message):
+    monkeypatch.setenv("KIE_API_KEY", "test-provider-key")
+    calls = []
+
+    def plan_intent(question):
+        calls.append(question)
+        if status is not None:
+            raise LLMServiceError("private diagnostic", status_code=status)
+
+    adapter = SimpleNamespace(provider="Gemini", model="test-model", plan_intent=plan_intent)
+    monkeypatch.setattr(llm, "create_intent_adapter", lambda: adapter)
+    app = AppTest.from_file(str(PROJECT / "app.py"), default_timeout=30).run()
+    assert not calls
+    assert any("Conexión sin comprobar" in item.value for item in app.caption)
+
+    next(button for button in app.button if button.label == "Comprobar proveedor").click().run()
+
+    assert not app.exception
+    assert len(calls) == 1
+    assert any(message in item.value for item in getattr(app, level))
+    assert all("private diagnostic" not in item.value for item in getattr(app, level))
+    assert not app.session_state.qualachat_messages
 
 
 def test_streamlit_app_renders_without_gemini_key(monkeypatch):
@@ -51,7 +86,7 @@ def test_streamlit_and_adapter_prefer_google_alias_over_kie_when_primary_is_blan
         return object()
 
     monkeypatch.setattr(llm.genai, "Client", fake_client)
-    assert type(llm.create_intent_adapter()) is llm.GeminiIntentAdapter
+    assert llm.create_intent_adapter().provider == "Gemini"
     assert calls == ["example-google-key"]
 
     app = AppTest.from_file(str(PROJECT / "app.py"), default_timeout=30).run()
@@ -65,7 +100,7 @@ def test_streamlit_chat_sends_question_and_renders_answer(monkeypatch):
     monkeypatch.delenv("KIE_API_KEY", raising=False)
     calls = []
 
-    def fake_ask(self, question, *, context=None):
+    def fake_ask(self, question, *, context=None, on_progress=None):
         calls.append(question)
         return AssistantResponse(
             status=ResponseStatus.ANSWERED,
@@ -89,7 +124,7 @@ def test_streamlit_chat_ignores_whitespace_only_prompt(monkeypatch):
     monkeypatch.delenv("KIE_API_KEY", raising=False)
     calls = []
 
-    def fake_ask(self, question, *, context=None):
+    def fake_ask(self, question, *, context=None, on_progress=None):
         calls.append(question)
         raise AssertionError("A whitespace-only prompt must not be sent")
 
@@ -107,7 +142,7 @@ def test_streamlit_chat_surfaces_recoverable_error(monkeypatch):
     monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
     monkeypatch.delenv("KIE_API_KEY", raising=False)
 
-    def fake_ask(self, question, *, context=None):
+    def fake_ask(self, question, *, context=None, on_progress=None):
         return AssistantResponse(
             status=ResponseStatus.ERROR,
             question=question,
@@ -126,7 +161,7 @@ def test_streamlit_chat_surfaces_recoverable_error(monkeypatch):
 def test_retry_preserves_question_and_follow_up_context(monkeypatch):
     calls = []
 
-    def fake_ask(self, question, *, context=None):
+    def fake_ask(self, question, *, context=None, on_progress=None):
         calls.append((question, context.last_question))
         if len(calls) == 2:
             raise RuntimeError("internal failure")
@@ -163,8 +198,8 @@ def test_retry_preserves_question_and_follow_up_context(monkeypatch):
     assert not any(button.label == "Reintentar última pregunta" for button in app.button)
 
 
-def test_streamlit_chat_shows_ranked_figures_coverage_and_source_extract(monkeypatch):
-    def fake_ask(self, question, *, context=None):
+def test_streamlit_chat_shows_figures_and_moves_coverage_to_left_sidebar(monkeypatch):
+    def fake_ask(self, question, *, context=None, on_progress=None):
         return AssistantResponse(
             status=ResponseStatus.ANSWERED,
             question=question,
@@ -188,11 +223,69 @@ def test_streamlit_chat_shows_ranked_figures_coverage_and_source_extract(monkeyp
     assert not app.exception
     table = app.dataframe[0].value
     assert list(table["Región"]) == ["Sur", "Centro", "Occidente", "Norte", "Oriente"]
-    assert table.iloc[0]["Cobertura T2"] == "78/79"
+    assert "Cobertura T2" not in table.columns
+    assert any("T2 78/79" in item.value for item in app.caption)
     assert any("T2 es parcial" in item.value for item in app.warning)
     assert any("02_Ventas_2026.csv" in item.value for item in app.caption)
     assert any("REP-01" in item.value for item in app.caption)
     assert any("Diagnóstico preliminar" in item.value for item in app.text)
+    assert len(app.get("vega_lite_chart")) == 1
+    assert any("Variación calculada por región" in item.value for item in app.subheader)
+
+
+def test_streamlit_shows_progress_and_partial_analysis_before_final_answer(monkeypatch):
+    progress_messages = []
+
+    def fake_ask(self, question, *, context=None, on_progress=None):
+        assert on_progress is not None
+        partial = AssistantResponse(
+            status=ResponseStatus.PARTIAL,
+            question=question,
+            summary="El cálculo local está listo; falta validar la evidencia.",
+            analysis=rank_regions(self.database),
+        )
+        update = SimpleNamespace(
+            stage="calculation",
+            message="Cálculo disponible; revisando la evidencia recuperada.",
+            partial_response=partial,
+        )
+        progress_messages.append(update.message)
+        on_progress(update)
+        return AssistantResponse(
+            status=ResponseStatus.ANSWERED,
+            question=question,
+            summary="Respuesta final validada.",
+        )
+
+    monkeypatch.setattr(AssistantService, "ask", fake_ask)
+    app = AppTest.from_file(str(PROJECT / "app.py"), default_timeout=30).run()
+    app.chat_input[0].set_value("Compara ventas regionales").run()
+
+    assert not app.exception
+    assert progress_messages == ["Cálculo disponible; revisando la evidencia recuperada."]
+    assert any("Respuesta final validada" in item.value for item in app.markdown)
+    # The partial content is rendered through a replaceable placeholder while
+    # ask() is running, then the final answer replaces it on the rerun.
+    assert app.session_state.qualachat_messages[-1]["response"].status is ResponseStatus.ANSWERED
+
+
+def test_streamlit_charts_comparison_result_from_backend_rows(monkeypatch):
+    def fake_ask(self, question, *, context=None, on_progress=None):
+        return AssistantResponse(
+            status=ResponseStatus.ANSWERED,
+            question=question,
+            summary="Comparación por canal.",
+            analysis=compare_periods(self.database, group_by=("channel",)),
+        )
+
+    monkeypatch.setattr(AssistantService, "ask", fake_ask)
+    app = AppTest.from_file(str(PROJECT / "app.py"), default_timeout=30).run()
+    app.chat_input[0].set_value("Compara ventas por canal").run()
+
+    assert not app.exception
+    assert len(app.get("vega_lite_chart")) == 1
+    assert any("T1 frente a T2" in item.value for item in app.subheader)
+    assert any("Venta neta (COP)" in item.value for item in app.caption)
 
 
 @pytest.mark.parametrize("fault", ["timeout", "invalid_json"])
@@ -212,9 +305,9 @@ def test_chat_keeps_report_comparison_and_recovers_document_citations(monkeypatc
             }
         else:
             synthesis_calls += 1
-            if synthesis_calls == 1:
-                if fault == "timeout":
-                    raise TimeoutError("internal transport diagnostic")
+            if fault == "timeout" and synthesis_calls <= llm.MAX_PROVIDER_ATTEMPTS:
+                raise TimeoutError("internal transport diagnostic")
+            if fault == "invalid_json" and synthesis_calls == 1:
                 return SimpleNamespace(text="{", candidates=[])
             report_table = next(
                 item for item in payload["retrieved_evidence"]
@@ -248,7 +341,7 @@ def test_chat_keeps_report_comparison_and_recovers_document_citations(monkeypatc
     response = messages[-1]["response"]
     assert len(messages) == 2
     assert response.status is ResponseStatus.ANSWERED
-    assert synthesis_calls == 2
+    assert synthesis_calls == (llm.MAX_PROVIDER_ATTEMPTS + 1 if fault == "timeout" else 2)
     assert response.citation_checks[0].valid and response.citation_checks[0].supports_claim
     assert any("Fuente de la columna Reporte" in item.value for item in app.caption)
     assert any("Cita verificada" in item.value for item in app.caption)

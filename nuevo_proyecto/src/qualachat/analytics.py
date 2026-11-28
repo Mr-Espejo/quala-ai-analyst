@@ -9,7 +9,7 @@ from decimal import Decimal, localcontext
 from pathlib import Path
 from typing import Iterable, Mapping
 
-from qualachat.contracts import Dimension, Metric, QueryFilters
+from qualachat.contracts import Dimension, Metric, QueryFilters, RankingFocus
 
 
 T1_MONTHS = ("2026-01", "2026-02", "2026-03")
@@ -125,6 +125,8 @@ class RankingResult:
     leaders: tuple[ComparisonRow, ...]
     no_region_declined: bool
     insufficient_comparable_regions: bool
+    focus: RankingFocus = RankingFocus.GREATEST_DECLINE
+    excluded_regions: tuple[str, ...] = ()
 
 
 def _coerce_metric(metric: Metric | str) -> Metric:
@@ -411,6 +413,8 @@ def rank_regions(
     *,
     metric: Metric | str = Metric.NET_SALES_COP,
     filters: QueryFilters | Mapping[str, object] | None = None,
+    focus: RankingFocus = RankingFocus.GREATEST_DECLINE,
+    excluded_regions: tuple[str, ...] = (),
 ) -> RankingResult:
     """Rank regions by the largest negative change among comparable groups."""
     comparison = compare_periods(
@@ -434,16 +438,18 @@ def rank_regions(
         leaders = ()
         no_decline = True
     else:
-        lowest = declining[0].variation_percent
+        selected = declining[-1] if focus is RankingFocus.SMALLEST_DECLINE else declining[0]
         leaders = tuple(
             row
             for row in declining
-            if row.variation_percent == lowest
-        )
+            if row.variation_percent == selected.variation_percent
+        ) if focus in {RankingFocus.GREATEST_DECLINE, RankingFocus.SMALLEST_DECLINE} else ()
         no_decline = False
     return RankingResult(
         comparison=comparison,
         leaders=leaders,
         no_region_declined=no_decline,
         insufficient_comparable_regions=not comparable,
+        focus=focus,
+        excluded_regions=excluded_regions,
     )

@@ -13,6 +13,7 @@ from qualachat.contracts import (
     QueryClassification,
     QueryFilters,
     QueryOperation,
+    RankingFocus,
     SessionContext,
 )
 from qualachat.documents import load_corpus
@@ -115,6 +116,41 @@ class ReportLimitAdapter(FakeAdapter):
 class SynthesisFailureAdapter(FakeAdapter):
     def synthesize_evidence(self, question, evidence, *, computed_context=None):
         raise LLMServiceError("Proveedor temporalmente no disponible.", status_code=503)
+
+
+def test_smallest_decline_and_other_regions_use_ranked_context(tmp_path):
+    ranking_plan = IntentPlan(
+        classification=QueryClassification.QUANTITATIVE,
+        operations=[QueryOperation.RANK_REGIONS],
+    )
+    service = AssistantService(
+        database=_database(tmp_path),
+        corpus=(),
+        llm=FakeAdapter([ranking_plan]),
+    )
+
+    first = service.ask("region con menor caida en ventar")
+    assert first.status is ResponseStatus.ANSWERED
+    assert first.summary == "Menor caída porcentual observada: Norte (-3,48%)."
+    assert first.context.last_rank_regions == ["Norte"]
+
+    followup = service.ask("y las otras", context=first.context)
+    assert followup.status is ResponseStatus.ANSWERED
+    assert followup.analysis.focus is RankingFocus.OTHER_REGIONS
+    assert followup.summary.startswith("Otras regiones:")
+    assert all(region in followup.summary for region in ("Sur", "Centro", "Occidente", "Oriente"))
+    assert "Norte" not in followup.summary
+
+
+def test_model_can_request_smallest_decline_without_exact_wording(tmp_path):
+    plan = IntentPlan(
+        classification=QueryClassification.QUANTITATIVE,
+        operations=[QueryOperation.RANK_REGIONS],
+        ranking_focus=RankingFocus.SMALLEST_DECLINE,
+    )
+    service = AssistantService(database=_database(tmp_path), corpus=(), llm=FakeAdapter([plan]))
+    result = service.ask("¿Dónde retrocedieron menos las ventas?")
+    assert result.summary == "Menor caída porcentual observada: Norte (-3,48%)."
 
 
 class WrongTopicAdapter(FakeAdapter):

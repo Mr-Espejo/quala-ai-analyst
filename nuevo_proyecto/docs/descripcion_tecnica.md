@@ -16,7 +16,7 @@ La solución corre localmente con Python 3.12, Streamlit y SQLite. El flujo de u
 
 Los seis insumos se copian sin alteración a `data/sources/` y se comparan con SHA-256 en `source_manifest.json`. La base conserva la fila fuente y el JSON original. Los importes COP se almacenan como enteros; las variaciones usan `Decimal`. La ingesta documenta valores no numéricos y negativos como alertas en vez de ocultarlos.
 
-El cálculo abarca Brío y los meses válidos de enero a junio de 2026. Normaliza espacios y casing de marca; colapsa solo duplicados exactos por ID; excluye IDs conflictivos; no deduplica por dimensiones; no imputa faltantes ni asigna meses inválidos. Los recuentos válidos/observados señalan cobertura parcial.
+El cálculo abarca Brío y los meses válidos de enero a junio de 2026. Normaliza espacios y casing de marca; colapsa solo duplicados exactos por ID; excluye IDs conflictivos; no deduplica por dimensiones; no imputa faltantes ni asigna meses inválidos. Los recuentos válidos/observados señalan cobertura parcial. La tabla de cada respuesta muestra los valores; la barra lateral izquierda, contraída por defecto, centraliza las reglas, la cobertura y las acciones de limpieza por tabla.
 
 La auditoría independiente vive en `auditoria/` y no llama al motor del chat. La referencia para ventas netas ubica a Sur como la mayor caída observada: COP 363.431.600 en T1 y COP 253.404.600 en T2, variación −30,27 %. Su T2 tiene 78 de 79 valores COP válidos. Se marca como líder por importes observados y con cobertura parcial. El informe preliminar, en cambio, afirma −23 % para Centro; el CSV calcula −9,03 % y la app muestra esa diferencia.
 

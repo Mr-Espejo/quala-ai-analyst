@@ -9,6 +9,7 @@ description = "Chat analítico local para la prueba de desarrollo IA de Quala"
 requires-python = ">=3.12"
 dependencies = [
   "google-genai>=1.0,<2.0",
+  "langgraph>=1.0,<2.0",
   "pydantic>=2.8,<3.0",
   "pypdf>=5.0,<7.0",
   "python-dotenv>=1.0,<2.0",

@@ -4,27 +4,23 @@ import streamlit as st
 
 from qualachat.bootstrap import ensure_ready
 from qualachat.contracts import SessionContext
-from qualachat.llm import configured_provider
-from qualachat.service import (
-    AssistantResponse,
-    AssistantService,
-    ResponseStatus,
+from qualachat.llm import check_provider_connection, configured_provider
+from qualachat.service import AssistantResponse, AssistantService, ResponseStatus
+from qualachat.ui import render_quality_panel, render_response
+
+
+st.set_page_config(
+    page_title="QualaChat · Brío",
+    page_icon="📊",
+    layout="wide",
+    initial_sidebar_state="collapsed",
 )
-
-
-from qualachat.ui import render_response
-
-
-st.set_page_config(page_title="QualaChat · Brío", page_icon="📊", layout="wide")
 
 
 @st.cache_resource(show_spinner="Preparando ventas y documentos…")
 def _load_resources():
     return ensure_ready()
 
-
-st.title("QualaChat · Brío")
-st.caption("Consulta el desempeño de ventas y contrasta los resultados con la evidencia del paquete.")
 
 with st.sidebar:
     st.header("Paquete cargado")
@@ -45,6 +41,16 @@ with st.sidebar:
         st.success("Gemini configurado mediante Kie.ai")
     else:
         st.info("Configura GEMINI_API_KEY/GOOGLE_API_KEY o KIE_API_KEY para habilitar el chat.")
+    if provider:
+        if st.button("Comprobar proveedor", width="stretch"):
+            with st.spinner("Enviando una consulta de prueba…"):
+                st.session_state.qualachat_provider_check = check_provider_connection()
+        result = st.session_state.get("qualachat_provider_check")
+        if result is None:
+            st.caption("Conexión sin comprobar. La comprobación usa una solicitud del modelo.")
+        else:
+            level, message = result
+            getattr(st, level)(message)
     if st.button("Limpiar conversación", use_container_width=True):
         st.session_state.pop("qualachat_messages", None)
         st.session_state.pop("qualachat_retry", None)
@@ -55,6 +61,18 @@ if "qualachat_messages" not in st.session_state:
     st.session_state.qualachat_messages = []
 if "qualachat_context" not in st.session_state:
     st.session_state.qualachat_context = SessionContext()
+
+with st.sidebar:
+    st.divider()
+    conversation_responses = [
+        message["response"]
+        for message in st.session_state.qualachat_messages
+        if message.get("role") == "assistant" and "response" in message
+    ]
+    render_quality_panel(conversation_responses)
+
+st.title("QualaChat · Brío")
+st.caption("Consulta el desempeño de ventas y contrasta los resultados con la evidencia del paquete.")
 
 if not st.session_state.qualachat_messages:
     with st.chat_message("assistant"):
@@ -81,16 +99,36 @@ if prompt:
 if prompt or retry_requested:
     question, original_context = retry
     with st.chat_message("assistant"):
+        progress_slot = st.empty()
+        partial_slot = st.empty()
+
+        def show_progress(update) -> None:
+            # ProgressUpdate.message is a user-safe summary. Internal node
+            # names, tool calls, and tool arguments are never rendered here.
+            message = getattr(update, "message", "")
+            if message:
+                progress_slot.info(message)
+            partial_response = getattr(update, "partial_response", None)
+            if partial_response is not None:
+                with partial_slot.container():
+                    render_response(partial_response)
+
         try:
             service = AssistantService(database=resources.database, corpus=resources.corpus)
-            with st.spinner("Interpretando la pregunta y consultando las fuentes…", show_time=True):
-                response = service.ask(question, context=original_context)
+            progress_slot.caption("Preparando respuesta…")
+            response = service.ask(
+                question,
+                context=original_context,
+                on_progress=show_progress,
+            )
         except Exception:
             response = AssistantResponse(
                 status=ResponseStatus.ERROR,
                 question=question,
                 summary="No se pudo procesar la pregunta. Puedes volver a intentarlo.",
             )
+        progress_slot.empty()
+        partial_slot.empty()
         if response.context is not None:
             st.session_state.qualachat_context = response.context
         if retry_requested and not prompt:
