@@ -21,6 +21,19 @@ st.set_page_config(
     initial_sidebar_state="collapsed",
 )
 
+st.markdown(
+    """
+    <style>
+    [data-testid="stAppDeployButton"],
+    [data-testid="stDeployButton"],
+    .stAppDeployButton {
+        display: none !important;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
 
 @st.cache_resource(show_spinner="Preparando ventas y documentos…")
 def _load_resources():
