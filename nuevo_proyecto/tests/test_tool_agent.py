@@ -17,6 +17,23 @@ class ScriptedGemini:
         return AgentAction.model_validate(next(self.actions))
 
 
+def test_documentary_summary_can_cite_context_without_sales_or_topic(tmp_path):
+    corpus = load_corpus()
+    context = next(item for item in corpus if item.source == "01_Contexto_Negocio.md" and "Almena Foods comercializa" in item.text)
+    adapter = ScriptedGemini([
+        {"action": "read_source", "evidence_id": context.id},
+        {"action": "answer", "summary": "Brío es una marca de Almena Foods."},
+        {"action": "answer", "summary": f"Brío es una marca de Almena Foods. [[{context.id}]]"},
+    ])
+    chat = AssistantService(database=tmp_path / "unused.sqlite3", corpus=corpus, llm=adapter, agentic=True)
+    result = chat.ask("que es brio")
+    assert result.status is ResponseStatus.ANSWERED
+    assert result.analysis is None
+    assert result.tool_steps == ("read_source",)
+    assert context.source in result.summary
+    assert "citation_ref" in adapter.payloads[-1]["tool_results"][-1]["notice"]
+
+
 def test_agent_chains_sales_calls_and_passes_session_results_to_follow_up(tmp_path):
     database = tmp_path / "sales.sqlite3"
     ingest_sales_csv(default_sources_dir() / "02_Ventas_2026.csv", database)

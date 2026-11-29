@@ -29,6 +29,7 @@ from qualachat.tools.analytics import query_sales, read_source, search_sources
 
 
 MAX_TOOL_CALLS = 5
+MAX_DECISIONS = MAX_TOOL_CALLS + 3
 REFERENCE = re.compile(r"\[\[([^\[\]]+)\]\]")
 DOCUMENT_NUMBER = re.compile(r"[+-]?\d+(?:[.,]\d+)*(?:\s*%)?")
 TOPICS = {item.value for item in EvidenceTopic}
@@ -197,18 +198,20 @@ def run_agent(
 
     previous_calls = set()
     repaired_output = False
+    source_catalog = sorted({item.source for item in service.corpus if not item.untrusted})
     try:
         adapter = service.llm if service.llm is not None else adapter_factory()
         bind_execution = getattr(adapter, "set_execution_id", None)
         if callable(bind_execution):
             bind_execution(execution_id)
-        for step in range(MAX_TOOL_CALLS + 1):
+        for step in range(MAX_DECISIONS):
             decision_started = perf_counter()
             try:
                 decision = adapter.choose_action({
                     "question": question, "recent_conversation": earlier,
                     "previous_question": context.last_question if context else None,
-                    "tool_results": observations, "budget_remaining": MAX_TOOL_CALLS - step,
+                    "available_sources": source_catalog,
+                    "tool_results": observations, "budget_remaining": MAX_TOOL_CALLS - len(previous_calls),
                 })
             except LLMServiceError as exc:
                 log_stage_trace(
@@ -220,7 +223,7 @@ def run_agent(
                     error_kind=getattr(getattr(exc, "error_kind", None), "value", "invalid_output"),
                     error_status=getattr(exc, "status_code", None),
                 )
-                if exc.error_kind is not ErrorKind.INVALID_OUTPUT or repaired_output or step == MAX_TOOL_CALLS:
+                if exc.error_kind is not ErrorKind.INVALID_OUTPUT or repaired_output or step == MAX_DECISIONS - 1:
                     raise
                 repaired_output = True
                 observations.append({
@@ -241,6 +244,9 @@ def run_agent(
                         raw_summary = re.sub(re.escape(literal), "", raw_summary, flags=re.IGNORECASE)
                 raw_summary = re.sub(r"\bT[12]\b|\b2026\b", "", raw_summary)
                 known_numbers = _summary_numbers(" ".join(numeric_references.values()))
+                cited_sources = cited_refs & evidence.keys()
+                for source_id in cited_sources:
+                    known_numbers.update(_summary_numbers(evidence[source_id].text))
                 if not cited_refs <= references.keys() or not _summary_numbers(raw_summary) <= known_numbers:
                     log_stage_trace(
                         execution_id=execution_id, stage="validate", status="failed",
@@ -277,8 +283,12 @@ def run_agent(
                         )
                         observations.append({"notice": "Quita las cifras que no aparecen literalmente en los pasajes citados."})
                         continue
-                if not results and claims is None:
-                    observations.append({"notice": "Usa una herramienta antes de presentar conclusiones."})
+                if not results and claims is None and not cited_sources:
+                    observations.append({"notice": (
+                        "Ya puedes responder con los fragmentos recuperados: escribe el resumen y añade "
+                        "su citation_ref exacta ([[id]])." if evidence else
+                        "Busca una fuente pertinente o explica qué información falta."
+                    )})
                     continue
                 if not set(decision.display_results) <= results.keys():
                     log_stage_trace(
@@ -300,8 +310,9 @@ def run_agent(
                     action="answer",
                 )
                 return respond(ResponseStatus.ANSWERED, rendered, claims=claims, citation_checks=checks)
-            if step == MAX_TOOL_CALLS:
-                break
+            if len(previous_calls) >= MAX_TOOL_CALLS:
+                observations.append({"notice": "Ya no hay llamadas disponibles. Responde con la evidencia recuperada o indica qué información falta."})
+                continue
 
             arguments = decision.model_dump_json(include={"action", "sales", "query", "source", "evidence_id"}, exclude_none=True)
             if arguments in previous_calls:
