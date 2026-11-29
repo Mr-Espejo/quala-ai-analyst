@@ -12,8 +12,8 @@ from typing import Any
 from pydantic import ValidationError
 
 from qualachat.agents.protocol import AgentAction, AgentExplanation
-from qualachat.analytics import QueryValidationError, brand_catalog, rank_regions
-from qualachat.contracts import ChatMode, Dimension, Metric, QueryFilters, SessionContext
+from qualachat.analytics import QueryValidationError, brand_catalog, rank_regions, sales_filter_options
+from qualachat.contracts import ChatMode, SessionContext
 from qualachat.documents import EvidenceChunk
 from qualachat.llm import (
     ErrorKind,
@@ -83,6 +83,7 @@ class AgentGraphRuntime:
             "mode": mode.value,
             "brand_scope": "brio" if mode is ChatMode.BRIO else "catalog",
             "brand_catalog": sales_catalog,
+            "sales_filter_options": sales_filter_options(),
             "qualitative_scope": (
                 "La investigación de consumidor, las observaciones comerciales y el reporte "
                 "corresponden al caso Brío; un documento cargado conserva el alcance que declara."
@@ -166,88 +167,6 @@ class AgentGraphRuntime:
             if callable(bind_execution):
                 bind_execution(self.execution_id)
         return self.adapter
-
-    def _follow_up_sales_query(self, sales):
-        """Carry forward validated filters for short references such as “¿Y en el canal moderno?”"""
-        if not self.context or not self.context.last_question or not re.match(
-            r"^\s*[¿¡\s]*(?:y\b|también\b|tambien\b|además\b|ademas\b|"
-            r"entonces\b|ahora\b|en\s+ese\b|en\s+esa\b|con\s+ese\b|"
-            r"con\s+esa\b|allí\b|alli\b)",
-            self.question,
-            flags=re.IGNORECASE,
-        ):
-            return sales
-
-        previous = None
-        for turn in reversed(self.context.recent_analysis):
-            for result in reversed(turn.get("sales", [])):
-                if isinstance(result, dict) and isinstance(result.get("filters"), dict):
-                    previous = result
-                    break
-            if previous is not None:
-                break
-
-        previous_filters = {}
-        previous_metric = None
-        previous_grouping = []
-        previous_brands = None
-        if previous is not None:
-            filter_names = {
-                "marca": "brand",
-                "brand": "brand",
-                "region": "region",
-                "canal": "channel",
-                "channel": "channel",
-                "presentacion": "presentation",
-                "presentation": "presentation",
-            }
-            previous_filters = {
-                filter_names[key]: value
-                for key, value in previous["filters"].items()
-                if key in filter_names and value is not None
-            }
-            previous_metric = previous.get("metric")
-            previous_grouping = previous.get("group_by", [])
-            previous_brands = previous.get("brands")
-
-        if self.mode is ChatMode.COMPARE_BRANDS:
-            # Multi-brand selections are represented both as a brands list and
-            # in some older result snapshots as filters.brand. Keep one source.
-            previous_filters.pop("brand", None)
-
-        if not previous_filters and self.context.last_filters:
-            previous_filters = self.context.last_filters.model_dump(exclude_none=True)
-        if previous_metric is None and self.context.last_metric is not None:
-            previous_metric = self.context.last_metric.value
-        if not previous_grouping and self.context.last_group_by:
-            previous_grouping = [item.value for item in self.context.last_group_by]
-
-        merged_filters = {**previous_filters, **sales.filters.model_dump(exclude_none=True)}
-        updates = {"filters": QueryFilters.model_validate(merged_filters)}
-        if not sales.group_by and previous_grouping:
-            try:
-                updates["group_by"] = [Dimension(item) for item in previous_grouping]
-            except ValueError:
-                pass
-
-        explicit_metric = re.search(
-            r"\bunidades?\b|\bventas?(?:\s+neta)?\b|\bCOP\b|\bpesos\b",
-            self.question,
-            flags=re.IGNORECASE,
-        )
-        if not explicit_metric and previous_metric:
-            try:
-                updates["metric"] = Metric(previous_metric)
-            except ValueError:
-                pass
-        if (
-            self.mode is ChatMode.COMPARE_BRANDS
-            and not sales.brands
-            and sales.filters.brand is None
-            and previous_brands
-        ):
-            updates["brands"] = previous_brands
-        return sales.model_copy(update=updates)
 
     @staticmethod
     def _notice(state: dict[str, Any], notice: str, **updates: Any) -> dict[str, Any]:
@@ -444,7 +363,7 @@ class AgentGraphRuntime:
                 result_id = f"s{len(results) + 1}"
                 results[result_id] = query_sales(
                     self.service.database,
-                    self._follow_up_sales_query(decision.sales),
+                    decision.sales,
                     brand_scope=self.mode_context["brand_scope"],
                 )
                 payload = _sales_payload(result_id, results[result_id], references)
@@ -700,7 +619,9 @@ class AgentGraphRuntime:
             "Se muestran los cálculos disponibles." if comparisons
             else "No se pudo completar la consulta."
         )
-        if response_status is ResponseStatus.ANSWERED:
+        if response_status is ResponseStatus.ANSWERED or (
+            response_status is ResponseStatus.PARTIAL and comparisons
+        ):
             sales_history = [
                 {**item["result"], "rows": item["result"]["rows"][:10]}
                 for item in state.get("agent_observations", [])

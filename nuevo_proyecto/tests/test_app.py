@@ -347,12 +347,14 @@ def test_streamlit_shows_progress_and_partial_analysis_before_final_answer(monke
     assert app.dataframe[0].value.iloc[0]["Región"] == "Sur"
 
 
-def test_streamlit_follow_up_inherits_filters_and_applies_the_new_channel(monkeypatch):
+@pytest.mark.parametrize("partial", [False, True])
+def test_streamlit_follow_up_executes_the_filters_resolved_by_the_agent(monkeypatch, partial):
     class ScriptedAgent:
         provider = "test"
         model = "simulated"
 
         def __init__(self):
+            self.payloads = []
             self.actions = iter([
                 {
                     "action": "query_sales",
@@ -361,19 +363,41 @@ def test_streamlit_follow_up_inherits_filters_and_applies_the_new_channel(monkey
                         "filters": {"region": "Sur", "presentation": "Familiar"},
                     },
                 },
-                {"action": "answer", "summary": "Ventas por canal para Sur y Familiar."},
+                LLMServiceError("Tiempo de espera del proveedor.", status_code=504)
+                if partial else {"action": "answer", "summary": "Ventas por canal para Sur y Familiar."},
                 {
                     "action": "query_sales",
-                    "sales": {"filters": {"channel": "Moderno"}},
+                    "sales": {"filters": {
+                        "region": "Sur", "channel": "Moderno", "presentation": "Familiar",
+                    }},
                 },
                 {
                     "action": "answer",
                     "summary": "El canal moderno varió [[s1.r1.change]].",
                 },
+                {
+                    "action": "query_sales",
+                    "sales": {"filters": {
+                        "region": "Sur", "channel": "Moderno", "presentation": "Individual",
+                    }},
+                },
+                {"action": "answer", "summary": "Individual varió [[s1.r1.change]]."},
+                {
+                    "action": "query_sales",
+                    "sales": {
+                        "filters": {"region": "Sur", "channel": "Moderno"},
+                        "group_by": ["presentation"],
+                    },
+                },
+                {"action": "answer", "summary": "Las presentaciones están en la tabla."},
             ])
 
         def choose_action(self, payload):
-            return AgentAction.model_validate(next(self.actions))
+            self.payloads.append(payload)
+            action = next(self.actions)
+            if isinstance(action, LLMServiceError):
+                raise action
+            return AgentAction.model_validate(action)
 
     agent = ScriptedAgent()
     monkeypatch.setattr(service, "create_intent_adapter", lambda: agent)
@@ -384,6 +408,12 @@ def test_streamlit_follow_up_inherits_filters_and_applies_the_new_channel(monkey
     assert not app.exception
     messages = app.session_state.qualachat_messages
     assert len(messages) == 4
+    assert messages[1]["response"].status is (
+        ResponseStatus.PARTIAL if partial else ResponseStatus.ANSWERED
+    )
+    assert agent.payloads[2]["recent_conversation"][-1]["sales"][-1]["filters"] == {
+        "region": "Sur", "presentacion": "Familiar",
+    }
     response = messages[-1]["response"]
     assert response.analysis.filters == {
         "region": "Sur",
@@ -395,6 +425,20 @@ def test_streamlit_follow_up_inherits_filters_and_applies_the_new_channel(monkey
     filter_captions = [item.value for item in app.caption if "Filtros aplicados" in item.value]
     filter_caption = filter_captions[-1]
     assert all(value in filter_caption for value in ("Sur", "Moderno", "Familiar"))
+
+    app.chat_input[0].set_value("y en la sotras presentaciones").run()
+    response = app.session_state.qualachat_messages[-1]["response"]
+    assert response.status is ResponseStatus.ANSWERED
+    assert response.analysis.filters == {
+        "region": "Sur", "canal": "Moderno", "presentacion": "Individual",
+    }
+    assert response.additional_analyses == ()
+
+    app.chat_input[0].set_value("¿Y todas juntas, desglosadas por presentación?").run()
+    response = app.session_state.qualachat_messages[-1]["response"]
+    assert response.status is ResponseStatus.ANSWERED
+    assert response.analysis.filters == {"region": "Sur", "canal": "Moderno"}
+    assert {row.groups["presentation"] for row in response.analysis.rows} == {"Familiar", "Individual"}
 
 
 def test_streamlit_keeps_progress_sources_after_exception_and_retries_without_duplicate(monkeypatch):

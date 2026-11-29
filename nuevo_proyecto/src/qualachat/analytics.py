@@ -201,6 +201,11 @@ def _validate_brands(brands: Iterable[str], catalog: Iterable[str]) -> tuple[str
     return tuple(selected)
 
 
+def sales_filter_options() -> dict[str, list[str]]:
+    """Return the categorical values the sales engine accepts."""
+    return {field: list(values.values()) for field, (_, values) in _FILTER_COLUMNS.items()}
+
+
 def validate_filters(
     filters: QueryFilters | Mapping[str, object] | None,
     *,
