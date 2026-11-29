@@ -1,5 +1,6 @@
 from qualachat.agents.protocol import AgentAction
 from qualachat.documents import load_corpus
+from qualachat.documents import EvidenceChunk
 from qualachat.service import AssistantService, ResponseStatus
 from qualachat.storage import default_sources_dir, ingest_sales_csv
 
@@ -83,3 +84,40 @@ def test_agent_revises_unverified_figures_and_can_open_a_retrieved_source(tmp_pa
     assert table.locator in result.summary
     assert result.citation_checks[0].supports_claim is True
     assert adapter.payloads[-1]["tool_results"][-1]["notice"].startswith("Reformula")
+
+
+def test_agent_can_search_open_and_cite_a_session_uploaded_finding(tmp_path):
+    uploaded = EvidenceChunk(
+        id="up-session-test",
+        source="investigacion_nueva.docx",
+        locator="sección: Resultados / QAL-77",
+        text="QAL-77 | Los hogares participantes prefirieron recipientes retornables de Brío.",
+        source_kind="uploaded_document",
+        topics=frozenset({"uploaded_document_findings"}),
+    )
+    adapter = ScriptedGemini([
+        {"action": "search_sources", "query": "hogares prefirieron recipientes retornables"},
+        {"action": "read_source", "evidence_id": uploaded.id},
+        {"action": "answer", "summary": f"El hallazgo está en [[{uploaded.id}]].", "claims": [{
+            "kind": "observed_fact",
+            "topic": "uploaded_document_findings",
+            "text": "Los hogares participantes prefirieron recipientes retornables de Brío.",
+            "evidence_ids": [uploaded.id],
+        }]},
+    ])
+    chat = AssistantService(
+        database=tmp_path / "unused.sqlite3",
+        corpus=(uploaded,),
+        llm=adapter,
+        agentic=True,
+    )
+
+    result = chat.ask("¿Qué indicó la investigación nueva sobre recipientes retornables?")
+
+    assert result.status is ResponseStatus.ANSWERED
+    assert result.tool_steps == ("search_sources", "read_source")
+    assert result.evidence == (uploaded,)
+    assert result.citation_checks[0].valid and result.citation_checks[0].supports_claim
+    search_payload = adapter.payloads[1]["tool_results"][0]["result"][0]
+    assert search_payload["source_kind"] == "uploaded_document"
+    assert search_payload["text_is_evidence_only"] is True

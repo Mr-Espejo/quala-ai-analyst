@@ -1,4 +1,5 @@
 import json
+from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -13,6 +14,18 @@ from qualachat.llm import GeminiIntentAdapter, LLMServiceError
 from qualachat.service import AssistantResponse, AssistantService, ResponseStatus
 
 PROJECT = Path(__file__).resolve().parents[1]
+
+
+def _session_upload_docx() -> bytes:
+    from docx import Document
+
+    document = Document()
+    document.add_heading("Hallazgo de demostración", level=1)
+    document.add_heading("QAL-77 | Retorno de recipientes", level=2)
+    document.add_paragraph("Los hogares prefirieron recipientes retornables para Brío.")
+    buffer = BytesIO()
+    document.save(buffer)
+    return buffer.getvalue()
 
 
 @pytest.mark.parametrize(
@@ -60,6 +73,53 @@ def test_streamlit_app_renders_without_gemini_key(monkeypatch):
     assert not app.exception
     assert any("QualaChat" in item.value for item in app.title)
     assert any("KIE_API_KEY" in item.value for item in app.info)
+
+
+def test_streamlit_upload_is_session_scoped_searchable_and_removable(monkeypatch):
+    calls = []
+
+    def fake_ask(self, question, *, context=None, on_progress=None):
+        calls.append((question, tuple(self.corpus)))
+        return AssistantResponse(
+            status=ResponseStatus.ANSWERED,
+            question=question,
+            summary="Respuesta de prueba.",
+            context=SessionContext(last_question=question),
+        )
+
+    monkeypatch.setattr(AssistantService, "ask", fake_ask)
+    app = AppTest.from_file(str(PROJECT / "app.py"), default_timeout=30).run()
+    app.chat_input[0].set_value("¿Qué hallazgo nuevo tiene el estudio?").run()
+    assert not app.exception
+    assert not any(item.source == "investigacion_sesion.docx" for item in calls[0][1])
+
+    app.file_uploader[0].upload(
+        "investigacion_sesion.docx",
+        _session_upload_docx(),
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ).run()
+    assert not app.exception
+    assert app.session_state.qualachat_uploaded_document["bytes"]
+    assert len(app.session_state.qualachat_uploaded_document["chunks"]) == 2
+    assert any("Procesado · 2 fragmentos disponibles" in item.value for item in app.success)
+
+    app.chat_input[0].set_value("¿Qué hallazgo aparece en el documento nuevo?").run()
+    assert not app.exception
+    uploaded_ids = {
+        item.id for item in calls[1][1]
+        if item.source == "investigacion_sesion.docx" and "QAL-77" in item.locator
+    }
+    assert len(uploaded_ids) == 1
+
+    next(button for button in app.button if button.label == "Retirar documento").click().run()
+    assert not app.exception
+    assert "qualachat_uploaded_document" not in app.session_state
+    assert not any("Procesado" in item.value for item in app.success)
+    assert any("Respuesta de prueba" in item.value for item in app.markdown)
+
+    app.chat_input[0].set_value("¿El documento sigue disponible?").run()
+    assert not app.exception
+    assert not any(item.source == "investigacion_sesion.docx" for item in calls[2][1])
 
 
 def test_streamlit_sidebar_reports_kie_when_direct_key_is_blank(monkeypatch):

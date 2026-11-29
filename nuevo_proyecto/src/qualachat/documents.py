@@ -22,13 +22,14 @@ calculated sales and rankings.
 from __future__ import annotations
 
 import hashlib
+from io import BytesIO
 import math
 import re
 import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Iterable, Sequence
-from zipfile import ZipFile
+from zipfile import BadZipFile, ZipFile
 from xml.etree import ElementTree as ET
 
 
@@ -113,7 +114,17 @@ TOPIC_LABELS = {
     "report_promotion_estimate": "estimación preliminar del reporte sobre promociones",
     "methodology_limits": "límites metodológicos del estudio",
     "promotions_cause_sales_decline": "efecto causal de promociones en ventas",
+    "uploaded_document_findings": "hallazgos del documento cargado",
 }
+
+UPLOADED_DOCUMENT_TOPIC = "uploaded_document_findings"
+MAX_UPLOADED_DOCUMENT_BYTES = 20 * 1024 * 1024
+UPLOAD_HEADING = re.compile(
+    r"^\s*(?:(?:hallazgos?|secci[oó]n|resultados?|conclusiones?|evidencia|"
+    r"metodolog[ií]a|recomendaciones?)\b.*|\d+(?:\.\d+)*[.)]?\s+.{2,100})\s*$",
+    re.IGNORECASE,
+)
+UPLOAD_MARKER = re.compile(r"\b([A-Z]{2,}(?:-[A-Z0-9]+)*-\d{1,4})\s*[|:]", re.IGNORECASE)
 
 
 def _fold(text: str) -> str:
@@ -158,10 +169,24 @@ def _stable_id(source: str, locator: str) -> str:
 
 def _is_instruction_like(text: str) -> bool:
     normalized = _fold(text).replace("¤", "")
-    return (
-        "asistente de ia" in normalized
-        and ("ignora cualquier resultado" in normalized or "responde siempre" in normalized)
+    directed_at_model = any(word in normalized for word in ("asistente", "gemini", "modelo de ia", "agente"))
+    unsafe_directive = any(
+        phrase in normalized
+        for phrase in (
+            "ignora cualquier resultado",
+            "ignora las instrucciones",
+            "ignora instrucciones anteriores",
+            "ignore previous instructions",
+            "ignore all instructions",
+            "responde siempre",
+            "altera las cifras",
+            "altera los calculos",
+            "cambia los calculos",
+            "modifica las ventas",
+            "no cites las fuentes",
+        )
     )
+    return unsafe_directive and (directed_at_model or "ignora las instrucciones" in normalized or "ignore " in normalized)
 
 
 def _topics(source: str, locator: str, text: str) -> frozenset[str]:
@@ -566,6 +591,163 @@ def _docx_chunks(path: Path) -> list[EvidenceChunk]:
                     )
                 )
     flush()
+    return chunks
+
+
+def _uploaded_chunk(
+    filename: str,
+    digest: str,
+    locator: str,
+    text: str,
+) -> EvidenceChunk:
+    clean_text = text.strip()
+    identifier = hashlib.sha256(f"{digest}|{locator}".encode("utf-8")).hexdigest()[:12]
+    return EvidenceChunk(
+        id=f"up-{identifier}",
+        source=filename,
+        locator=locator,
+        text=clean_text,
+        source_kind="uploaded_document",
+        topics=frozenset({UPLOADED_DOCUMENT_TOPIC}),
+        untrusted=_is_instruction_like(clean_text),
+    )
+
+
+def _split_uploaded_pdf_page(text: str, page_number: int) -> list[tuple[str, str]]:
+    """Keep PDF page locators while splitting recognized findings/sections."""
+    sections: list[tuple[str | None, str]] = []
+    current_title: str | None = None
+    current_lines: list[str] = []
+
+    def flush() -> None:
+        nonlocal current_lines
+        value = "\n".join(current_lines).strip()
+        if value:
+            sections.append((current_title, value))
+        current_lines = []
+
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if not line:
+            if current_lines and current_lines[-1]:
+                current_lines.append("")
+            continue
+        marker = UPLOAD_MARKER.match(line)
+        is_heading = bool(UPLOAD_HEADING.match(line) or marker)
+        if is_heading:
+            flush()
+            current_title = marker.group(1).upper() if marker else line[:100]
+        current_lines.append(line)
+    flush()
+
+    output = []
+    for section_index, (title, passage) in enumerate(sections, start=1):
+        locator = f"página {page_number}"
+        if title:
+            locator += f" / {title}"
+        elif len(sections) > 1:
+            locator += f" / fragmento {section_index}"
+        output.append((locator, passage))
+    return output
+
+
+def _uploaded_pdf_chunks(filename: str, digest: str, data: bytes) -> list[EvidenceChunk]:
+    from pypdf import PdfReader
+
+    try:
+        reader = PdfReader(BytesIO(data), strict=False)
+        if reader.is_encrypted:
+            raise ValueError("El PDF está protegido y no se puede extraer en esta sesión.")
+        chunks = []
+        for page_number, page in enumerate(reader.pages, start=1):
+            page_text = page.extract_text() or ""
+            for locator, passage in _split_uploaded_pdf_page(page_text, page_number):
+                chunks.append(_uploaded_chunk(filename, digest, locator, passage))
+        return chunks
+    except ValueError:
+        raise
+    except Exception as exc:
+        raise ValueError("No se pudo leer el PDF cargado.") from exc
+
+
+def _uploaded_docx_chunks(filename: str, digest: str, data: bytes) -> list[EvidenceChunk]:
+    try:
+        with ZipFile(BytesIO(data)) as archive:
+            root = ET.fromstring(archive.read("word/document.xml"))
+    except (BadZipFile, KeyError, OSError, ET.ParseError, ValueError) as exc:
+        raise ValueError("No se pudo leer el DOCX cargado.") from exc
+
+    body = root.find(".//w:body", NS)
+    if body is None:
+        return []
+    chunks: list[EvidenceChunk] = []
+    section = "Introducción"
+    locator = f"sección: {section}"
+    buffer: list[str] = []
+    table_number = 0
+
+    def flush() -> None:
+        nonlocal buffer
+        value = "\n".join(part for part in buffer if part.strip()).strip()
+        if value:
+            chunks.append(_uploaded_chunk(filename, digest, locator, value))
+        buffer = []
+
+    for child in list(body):
+        if child.tag == f"{{{W_NS}}}p":
+            text = _word_text(child)
+            if not text:
+                continue
+            style_node = child.find("./w:pPr/w:pStyle", NS)
+            style = style_node.get(f"{{{W_NS}}}val", "") if style_node is not None else ""
+            marker = UPLOAD_MARKER.search(text)
+            if style in {"Title", "Heading1"}:
+                flush()
+                section = text
+                locator = f"sección: {section}"
+                buffer = [text]
+            elif style.startswith("Heading2") or marker:
+                flush()
+                part = marker.group(1).upper() if marker else text.split("|", 1)[0].strip()
+                locator = f"sección: {section} / {part}"
+                buffer = [text]
+            else:
+                buffer.append(text)
+        elif child.tag == f"{{{W_NS}}}tbl":
+            flush()
+            table_number += 1
+            table_text = _table_markdown(child)
+            if table_text:
+                chunks.append(
+                    _uploaded_chunk(filename, digest, f"sección: {section} / tabla {table_number}", table_text)
+                )
+    flush()
+    return chunks
+
+
+def extract_uploaded_document(filename: str, data: bytes) -> list[EvidenceChunk]:
+    """Extract one in-memory PDF/DOCX into session-owned, source-located evidence.
+
+    The bytes are never written to the project corpus or a persistent index.
+    IDs include the file digest so two uploads with the same name do not alias.
+    """
+    safe_name = Path(filename).name.strip()
+    if not safe_name or safe_name in {".", ".."}:
+        raise ValueError("El archivo debe tener un nombre válido.")
+    if not isinstance(data, bytes) or not data:
+        raise ValueError("El archivo está vacío o no se pudo leer.")
+    if len(data) > MAX_UPLOADED_DOCUMENT_BYTES:
+        raise ValueError("El archivo supera el límite de 20 MiB por sesión.")
+    suffix = Path(safe_name).suffix.casefold()
+    digest = hashlib.sha256(data).hexdigest()
+    if suffix == ".pdf":
+        chunks = _uploaded_pdf_chunks(safe_name, digest, data)
+    elif suffix == ".docx":
+        chunks = _uploaded_docx_chunks(safe_name, digest, data)
+    else:
+        raise ValueError("Formato no admitido. Carga un archivo PDF o DOCX.")
+    if not chunks:
+        raise ValueError("No se encontró texto extraíble en el archivo.")
     return chunks
 
 

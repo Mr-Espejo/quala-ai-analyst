@@ -22,6 +22,7 @@ from qualachat.analytics import (
     validate_filters,
 )
 from qualachat.contracts import (
+    ChatMode,
     Dimension,
     EvidenceClaimKind,
     EvidenceTopic,
@@ -110,6 +111,7 @@ class AssistantResponse:
     execution_id: str | None = None
     duration_ms: int = 0
     completed_at_utc: str = ""
+    mode: ChatMode = ChatMode.BRIO
 
 
 class IntentAdapter(Protocol):
@@ -374,14 +376,29 @@ class AssistantService:
         question: str,
         *,
         context: SessionContext | None = None,
+        mode: ChatMode | str = ChatMode.BRIO,
         on_progress: Callable[[ProgressUpdate], None] | None = None,
     ) -> AssistantResponse:
+        try:
+            selected_mode = mode if isinstance(mode, ChatMode) else ChatMode(mode)
+        except ValueError as exc:
+            raise ValueError("El modo de conversación no está permitido.") from exc
+        if context is not None and context.mode is not selected_mode:
+            context = None
         if self.agentic:
             from qualachat.agents.analyst import run_agent
 
             return run_agent(
                 self, question, context=context, adapter_factory=create_intent_adapter,
-                on_progress=on_progress,
+                mode=selected_mode, on_progress=on_progress,
+            )
+        if selected_mode is not ChatMode.BRIO:
+            return AssistantResponse(
+                status=ResponseStatus.OUT_OF_SCOPE,
+                question=question,
+                summary="Comparar marcas requiere el agente conversacional con herramientas habilitadas.",
+                out_of_scope_reason="Este servicio no tiene habilitado el modo multimarca.",
+                mode=selected_mode,
             )
         clean_question = question.strip() if isinstance(question, str) else ""
         execution_id = uuid4().hex

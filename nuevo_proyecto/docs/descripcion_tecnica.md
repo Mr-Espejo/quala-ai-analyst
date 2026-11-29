@@ -2,15 +2,11 @@
 
 ## Arquitectura
 
-La solución corre localmente con Python 3.12, Streamlit y SQLite. El flujo de una pregunta es:
+La solución corre localmente con Python 3.12, Streamlit y SQLite. La ruta principal del chat usa el grafo de herramientas de LangGraph: `app.py` construye `AssistantService(..., agentic=True)` y `AssistantService.ask()` delega en `run_agent_graph()`. El grafo decide una acción estructurada, ejecuta una herramienta backend validada, vuelve a decidir dentro de un presupuesto acotado y valida la respuesta antes de finalizar. Así cubre consultas deterministas de ventas, búsqueda y lectura de fuentes, contraste del reporte, preguntas mixtas, seguimientos, aclaraciones y preguntas fuera de alcance. Para el diagrama y la responsabilidad de cada nodo, consulta [el flujo LangGraph](flujo_langgraph.md).
 
-1. Gemini devuelve un `IntentPlan` estructurado: clase de consulta, operación, métrica, agrupación y filtros propuestos.
-2. Pydantic y el backend validan el esquema y restringen filtros y dimensiones a los valores conocidos del caso.
-3. El motor SQL aplica las reglas de calidad y calcula subtotales, diferencias, variaciones, cobertura y advertencias. Gemini no genera cifras oficiales.
-4. Para preguntas documentales o mixtas, el recuperador local selecciona fragmentos con fuente, localizador e identificador. Gemini recibe solo esos fragmentos y, cuando aplica, contexto numérico de solo lectura.
-5. El backend valida que cada cita pertenezca a los fragmentos recuperados y que su tema esté permitido. Esa validación no demuestra entailment semántico entre cada afirmación y el texto citado; la síntesis LLM mantiene ese riesgo residual. La interfaz renderiza el cálculo estructurado desde SQLite y distingue hechos, hipótesis y límites.
+Las consultas de ventas siempre se ejecutan mediante las operaciones permitidas del motor local; el modelo no genera SQL ni cifras oficiales. Para preguntas documentales o mixtas, el recuperador local entrega fragmentos con fuente, localizador e identificador. El backend valida las referencias numéricas y que cada cita pertenezca a la evidencia recuperada y a un tema permitido. Esa validación no demuestra entailment semántico entre cada afirmación y el texto citado; la síntesis LLM mantiene ese riesgo residual. La interfaz renderiza cálculos estructurados desde SQLite y distingue hechos, hipótesis y límites. El flujo planner basado en `IntentPlan` sigue disponible para callers no agentic: interpreta, valida filtros, calcula, recupera evidencia, sintetiza y valida citas.
 
-`analytics.py` conserva las operaciones numéricas permitidas; `documents.py` extrae PDFs, DOCX y Markdown, recupera lexicalmente y comprueba soporte de citas; `contracts.py` fija los esquemas; `llm.py` contiene adaptadores de Gemini directo y de Gemini por Kie.ai; `service.py` coordina el plan, el cálculo, la recuperación y la respuesta; `app.py` presenta el chat.
+`analytics.py` conserva las operaciones numéricas permitidas; `documents.py` extrae PDFs, DOCX y Markdown, recupera lexicalmente y comprueba soporte de citas; `contracts.py` fija los esquemas; `llm.py` contiene adaptadores de Gemini directo y de Gemini por Kie.ai; `service.py` enruta la solicitud hacia el grafo principal; `agents/graph_runtime.py` implementa sus nodos; `workflow.py` define estado y topología; `app.py` presenta el chat y el progreso.
 
 ## Datos y trazabilidad
 

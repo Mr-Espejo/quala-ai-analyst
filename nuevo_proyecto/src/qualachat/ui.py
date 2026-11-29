@@ -8,6 +8,7 @@ from dataclasses import replace
 import streamlit as st
 
 from qualachat.analytics import ComparisonResult, RankingResult
+from qualachat.contracts import ChatMode
 from qualachat.service import AssistantResponse, ResponseStatus, format_cop, format_percent
 
 
@@ -34,10 +35,22 @@ def _analysis_table(response: AssistantResponse) -> None:
             record.update({"T1 (ene–mar)": row.t1.total, "T2 (abr–jun)": row.t2.total})
             record["Diferencia"] = row.difference
         record["Variación"] = format_percent(row.variation_percent)
+        if response.mode is ChatMode.COMPARE_BRANDS:
+            record["Cobertura T1"] = f"{row.t1.valid_rows}/{row.t1.observed_rows}"
+            record["Cobertura T2"] = f"{row.t2.valid_rows}/{row.t2.observed_rows}"
         records.append(record)
 
     if records:
         st.subheader("Cálculo reproducible")
+        if response.mode is ChatMode.COMPARE_BRANDS:
+            queried_brands = {
+                row.groups["brand"] for row in comparison.rows if row.groups.get("brand")
+            }
+            selected = comparison.filters.get("marca") or comparison.filters.get("brand")
+            if selected:
+                queried_brands.update(value.strip() for value in str(selected).split(",") if value.strip())
+            if queried_brands:
+                st.caption("Marcas consultadas · " + ", ".join(sorted(queried_brands, key=str.casefold)))
         filters = " · ".join(
             f"{FILTER_LABELS.get(field, field)} {value}" for field, value in comparison.filters.items()
         )
@@ -45,7 +58,13 @@ def _analysis_table(response: AssistantResponse) -> None:
             st.caption(f"Filtros aplicados · {filters}")
         st.dataframe(records, hide_index=True, width="stretch")
         st.caption(f"Métrica: {comparison.metric_label}. Fórmula: {comparison.formula}.")
-        st.caption("Fuente de las cifras · `02_Ventas_2026.csv`.")
+        if response.mode is ChatMode.COMPARE_BRANDS and comparison.source_sha256:
+            st.caption(
+                f"Fuente de las cifras · `02_Ventas_2026.csv` · "
+                f"SHA-256 `{comparison.source_sha256}`."
+            )
+        else:
+            st.caption("Fuente de las cifras · `02_Ventas_2026.csv`.")
         _analysis_chart(response.analysis)
 
     if response.report_comparison:
@@ -170,6 +189,8 @@ def render_response(response: AssistantResponse) -> None:
                 item = evidence_by_id.get(evidence_id)
                 if item:
                     cited.append(f"`{item.source}` — {item.locator} (`{item.id}`)")
+                    with st.expander(f"Abrir extracto citado · {item.source} · {item.locator}"):
+                        st.text(item.text)
             if cited:
                 st.caption("Fuentes: " + "; ".join(cited))
             check = checks_by_claim.get(index)

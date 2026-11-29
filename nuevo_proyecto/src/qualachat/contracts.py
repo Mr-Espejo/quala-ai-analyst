@@ -41,6 +41,11 @@ class Metric(str, Enum):
     UNITS = "units"
 
 
+class ChatMode(str, Enum):
+    BRIO = "brio"
+    COMPARE_BRANDS = "compare_brands"
+
+
 class Dimension(str, Enum):
     REGION = "region"
     CHANNEL = "channel"
@@ -64,6 +69,7 @@ class SessionContext(BaseModel):
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
+    mode: ChatMode = ChatMode.BRIO
     last_question: str | None = Field(default=None, max_length=1000)
     last_filters: QueryFilters | None = None
     last_operation: QueryOperation | None = None
@@ -159,6 +165,7 @@ class EvidenceTopic(str, Enum):
     REPORT_CENTER_HIGHEST_DROP = "report_center_highest_drop"
     REPORT_PROMOTION_ESTIMATE = "report_promotion_estimate"
     METHODOLOGY_LIMITS = "methodology_limits"
+    UPLOADED_DOCUMENT_FINDINGS = "uploaded_document_findings"
 
 
 class EvidenceClaimKind(str, Enum):

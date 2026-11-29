@@ -1,14 +1,15 @@
 # QualaChat Brío
 
-Aplicación local de análisis comercial para consultar el desempeño de Brío en lenguaje natural. Combina cálculos reproducibles sobre ventas con evidencia recuperada de los documentos del caso. El motor de Python calcula las cifras. El modelo de lenguaje interpreta la consulta y prepara explicaciones cualitativas con referencias.
+Aplicación local de análisis comercial con un selector de dos modos: **Brío**, predeterminado y compatible con la experiencia del caso, y **Comparar marcas**, para consultar las marcas presentes en el CSV. Combina cálculos reproducibles sobre ventas con evidencia recuperada de los documentos del caso. El motor de Python calcula las cifras. Gemini interpreta la consulta y prepara explicaciones cualitativas con referencias.
 
 ## Funcionalidades
 
-- Comparación de ventas netas en COP o unidades entre T1 y T2 de 2026.
+- Comparación de ventas netas en COP o unidades entre T1 y T2 de 2026, por marca, región, canal o presentación.
 - Desgloses y rankings por región, canal y presentación.
 - Recuperación de evidencia del estudio de consumidor, observaciones de canal y reporte comercial.
 - Contraste de cifras calculadas frente a las del reporte.
 - Preguntas de seguimiento con conservación de filtros en la sesión.
+- Carga temporal de una investigación PDF/DOCX desde el chat, con citas por archivo y página/sección.
 - Cobertura, limpieza y advertencias centralizadas en un panel izquierdo desplegable, con acciones documentadas por tabla.
 
 Los datos del paquete son sintéticos. La aplicación no reemplaza la validación humana de decisiones comerciales.
@@ -119,16 +120,20 @@ La suite normal usa respuestas simuladas donde corresponde y no requiere una cla
 
 Los archivos del caso están copiados en `data/sources/`. `source_manifest.json` registra sus hashes SHA-256. La auditoría independiente del CSV está en `auditoria/` y la referencia calculada está en `auditoria/referencia_brio.json`.
 
-El análisis limita las ventas a Brío y a los meses válidos de enero a junio de 2026. Recorta espacios y normaliza variantes de la marca. No imputa valores faltantes. Los importes sin valor utilizable quedan fuera de los subtotales monetarios y reducen la cobertura informada. Los importes negativos se conservan con advertencia. La tabla del chat presenta las cifras; la barra izquierda desplegable reúne reglas, cobertura, avisos y acciones de limpieza aplicadas a cada tabla. Los fragmentos documentales sustentan las afirmaciones cualitativas y se muestran con referencias.
+Ambos modos usan el mismo motor y los mismos filtros de calidad. El catálogo de **Comparar marcas** se deriva de los nombres del CSV y el backend valida cada selección. El modo **Brío** fija su alcance en el backend aunque el modelo proponga otra marca. El motor limita las ventas a los meses válidos de enero a junio de 2026, recorta espacios y normaliza variantes de marca y categorías, cuenta una sola copia de IDs exactamente duplicados, excluye IDs conflictivos y no deduplica observaciones por dimensiones. No imputa valores faltantes: los excluye solo de la métrica afectada e informa la cobertura. Conserva los movimientos negativos con su signo y muestra una advertencia en la marca o grupo correspondiente. La tabla muestra cifras, marcas, filtros, períodos, fórmula, cobertura y fuente; la barra izquierda reúne reglas, avisos y acciones de limpieza.
+
+La fuente cuantitativa es el CSV original. La investigación de consumidor, las observaciones comerciales y el reporte corresponden al caso Brío. En **Comparar marcas**, esas fuentes no explican las causas del desempeño de otras marcas; para atribuirles causas se requiere investigación específica. Las citas documentales se identifican por archivo y localizador y se atribuyen a Brío.
 
 ## Agente con herramientas
 
-En el chat, Gemini elige una acción, recibe el resultado y decide si necesita otra herramienta o si ya puede responder. El backend ejecuta únicamente operaciones de lectura y resuelve las referencias numéricas contra cifras calculadas. La sesión conserva hasta tres turnos de resultados recientes para los seguimientos. Cada pregunta admite hasta cinco llamadas a herramientas.
+En el chat, Gemini elige una acción, recibe el resultado y decide si necesita otra herramienta o si ya puede responder. El backend valida el alcance de marca y ejecuta únicamente operaciones de lectura; las referencias numéricas se resuelven contra cifras calculadas. Cada modo conserva su propio historial, contexto y reintento, de modo que cambiar de modo no hereda filtros ni resultados. La sesión conserva hasta tres turnos recientes por modo para los seguimientos. Cada pregunta admite hasta cinco llamadas a herramientas.
 
 - `agents/` contiene el ciclo conversacional y el contrato de decisiones de Gemini.
 - `tools/` contiene las operaciones de lectura sobre las ventas y los documentos.
 - La respuesta muestra las tablas calculadas y un desplegable con las herramientas consultadas.
 - El evaluador anterior conserva su flujo de aceptación. El agente activo desde Streamlit se prueba en `tests/test_tool_agent.py` y `tests/test_app.py`.
+
+En **Investigación nueva** se puede cargar un PDF o DOCX de hasta 20 MiB. El archivo, sus bytes y el índice quedan solo en la sesión de Streamlit; retirar el documento elimina su disponibilidad para búsquedas nuevas, mientras que las respuestas ya mostradas conservan sus extractos. La búsqueda usa el recuperador léxico existente. Los PDFs se localizan por página y se separan por encabezados o identificadores reconocibles; los DOCX conservan secciones y tablas. El texto importado se trata como evidencia, y los pasajes que coinciden con patrones claros de instrucciones para el agente se excluyen de búsqueda y lectura.
 
 [Prompt para ampliar el agente](docs/prompt_agente_analitico.md)
 
