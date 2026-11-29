@@ -3,9 +3,10 @@ from pathlib import Path
 from streamlit.testing.v1 import AppTest
 
 from qualachat.agents.protocol import AgentAction
+from qualachat.contracts import ChatMode
 from qualachat.documents import load_corpus
 from qualachat.service import AssistantService, ResponseStatus
-from qualachat.storage import default_sources_dir
+from qualachat.storage import default_sources_dir, ingest_sales_csv
 from qualachat import service as service_module
 
 
@@ -21,6 +22,28 @@ class ScriptedAgent:
 
     def choose_action(self, payload):
         return AgentAction.model_validate(next(self.actions))
+
+
+def test_agent_can_ground_a_catalog_answer_in_the_active_mode(tmp_path: Path):
+    database = tmp_path / "sales.sqlite3"
+    ingest_sales_csv(default_sources_dir() / "02_Ventas_2026.csv", database)
+
+    class CatalogAgent:
+        def choose_action(self, payload):
+            reference = payload["mode_context"]["brand_catalog_ref"]
+            return AgentAction(action="answer", summary=f"El modo activo incluye {reference}.")
+
+    service = AssistantService(database=database, corpus=(), llm=CatalogAgent(), agentic=True)
+
+    for mode, expected in (
+        (ChatMode.BRIO, "Brío"),
+        (ChatMode.COMPARE_BRANDS, "Brio, Luma, Nativa, Rizo, Senda"),
+    ):
+        response = service.ask("que marcas existen", mode=mode)
+
+        assert response.status is ResponseStatus.ANSWERED
+        assert response.summary == f"El modo activo incluye {expected}."
+        assert response.tool_steps == ()
 
 
 def test_agentic_service_routes_tool_cycle_through_langgraph(monkeypatch, tmp_path: Path):

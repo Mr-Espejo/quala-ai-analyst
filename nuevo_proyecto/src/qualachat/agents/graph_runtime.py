@@ -77,7 +77,8 @@ class AgentGraphRuntime:
             except sqlite3.Error:
                 sales_catalog = []
         else:
-            sales_catalog = ["Brio"]
+            sales_catalog = ["Brío"]
+        self.catalog_ref = "scope.brands"
         self.mode_context = {
             "mode": mode.value,
             "brand_scope": "brio" if mode is ChatMode.BRIO else "catalog",
@@ -88,6 +89,8 @@ class AgentGraphRuntime:
             ),
             "report_comparison_allowed": mode is ChatMode.BRIO,
         }
+        if sales_catalog:
+            self.mode_context["brand_catalog_ref"] = f"[[{self.catalog_ref}]]"
         self.source_catalog = sorted({
             item.source for item in service.corpus if not item.untrusted
         })
@@ -111,7 +114,9 @@ class AgentGraphRuntime:
             "agent_observations": [],
             "agent_results": {},
             "agent_evidence": {},
-            "agent_references": {},
+            "agent_references": {
+                self.catalog_ref: ", ".join(self.mode_context["brand_catalog"])
+            } if self.mode_context["brand_catalog"] else {},
             "agent_tool_steps": [],
             "agent_error": None,
             "agent_error_kind": None,
@@ -601,12 +606,18 @@ class AgentGraphRuntime:
             ):
                 error_notice = "Quita las cifras que no aparecen literalmente en los pasajes citados."
 
-        if error_notice is None and not results and claims is None and not cited_sources:
+        cites_catalog = self.catalog_ref in cited_refs
+        if error_notice is None and not results and claims is None and not cited_sources and not cites_catalog:
             error_notice = (
                 "Ya puedes responder con los fragmentos recuperados: escribe el resumen y añade "
                 "su citation_ref exacta ([[id]])." if evidence else
                 "Busca una fuente pertinente o explica qué información falta."
             )
+            if self.catalog_ref in references:
+                error_notice += (
+                    " Si la pregunta es sobre las marcas disponibles en el modo activo, "
+                    "usa brand_catalog_ref de mode_context en el resumen."
+                )
         if error_notice is None and not set(decision.display_results) <= results.keys():
             error_notice = "Selecciona solo IDs de tablas calculadas en esta consulta."
 
