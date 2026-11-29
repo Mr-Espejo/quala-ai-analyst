@@ -2,42 +2,71 @@
 
 from __future__ import annotations
 
-from decimal import Decimal, ROUND_HALF_UP
+from collections.abc import Mapping
 from dataclasses import replace
+from decimal import Decimal, ROUND_HALF_UP
 
 import streamlit as st
 
-from qualachat.analytics import ComparisonResult, RankingResult
-from qualachat.contracts import ChatMode
+from qualachat.analytics import ComparisonResult, PeriodValue, RankingResult
+from qualachat.contracts import ChatMode, Metric
 from qualachat.service import AssistantResponse, ResponseStatus, format_cop, format_percent
 
 
-FILTER_LABELS = {"marca": "Marca", "region": "Región", "canal": "Canal", "presentacion": "Presentación"}
+FILTER_LABELS = {
+    "marca": "Marca",
+    "brand": "Marca",
+    "region": "Región",
+    "canal": "Canal",
+    "channel": "Canal",
+    "presentacion": "Presentación",
+    "presentation": "Presentación",
+}
 GROUP_LABELS = {"brand": "Marca", "region": "Región", "channel": "Canal", "presentation": "Presentación"}
+CLAIM_KIND_LABELS = {
+    "observed_fact": "Observación",
+    "hypothesis": "Hipótesis",
+    "limitation": "Limitación",
+}
 
 
-def _analysis_table(response: AssistantResponse) -> None:
+def _format_metric_value(metric: Metric, value: int | None) -> str:
+    if metric.value == "net_sales_cop":
+        return format_cop(value)
+    return "Sin valor disponible" if value is None else f"{value:,}".replace(",", ".")
+
+
+def _coverage_text(period: PeriodValue) -> str:
+    if period.observed_rows == 0:
+        return "Sin registros"
+    result = f"{period.valid_rows}/{period.observed_rows}"
+    return f"{result} · parcial" if not period.coverage_complete else result
+
+
+def _group_label(groups: Mapping[str, str]) -> str:
+    return " · ".join(
+        f"{GROUP_LABELS.get(key, key)} {value}" for key, value in groups.items()
+    ) or "Total"
+
+
+def _analysis_table(response: AssistantResponse) -> set[str]:
     analysis = response.analysis
     if isinstance(analysis, RankingResult):
         comparison = analysis.comparison
     elif isinstance(analysis, ComparisonResult):
         comparison = analysis
     else:
-        return
+        return set()
 
     records = []
     for row in comparison.rows:
         record = {GROUP_LABELS.get(key, key): value for key, value in row.groups.items()}
-        if comparison.metric.value == "net_sales_cop":
-            record.update({"T1 (ene–mar)": format_cop(row.t1.total), "T2 (abr–jun)": format_cop(row.t2.total)})
-            record["Diferencia"] = format_cop(row.difference)
-        else:
-            record.update({"T1 (ene–mar)": row.t1.total, "T2 (abr–jun)": row.t2.total})
-            record["Diferencia"] = row.difference
+        record["T1 (ene–mar)"] = _format_metric_value(comparison.metric, row.t1.total)
+        record["Cobertura T1"] = _coverage_text(row.t1)
+        record["T2 (abr–jun)"] = _format_metric_value(comparison.metric, row.t2.total)
+        record["Cobertura T2"] = _coverage_text(row.t2)
+        record["Diferencia"] = _format_metric_value(comparison.metric, row.difference)
         record["Variación"] = format_percent(row.variation_percent)
-        if response.mode is ChatMode.COMPARE_BRANDS:
-            record["Cobertura T1"] = f"{row.t1.valid_rows}/{row.t1.observed_rows}"
-            record["Cobertura T2"] = f"{row.t2.valid_rows}/{row.t2.observed_rows}"
         records.append(record)
 
     if records:
@@ -56,17 +85,33 @@ def _analysis_table(response: AssistantResponse) -> None:
         )
         if filters:
             st.caption(f"Filtros aplicados · {filters}")
-        st.dataframe(records, hide_index=True, width="stretch")
-        st.caption(f"Métrica: {comparison.metric_label}. Fórmula: {comparison.formula}.")
-        if response.mode is ChatMode.COMPARE_BRANDS and comparison.source_sha256:
-            st.caption(
-                f"Fuente de las cifras · `02_Ventas_2026.csv` · "
-                f"SHA-256 `{comparison.source_sha256}`."
+        st.caption(
+            f"Período · T1 (ene–mar 2026) frente a T2 (abr–jun 2026) · "
+            f"Métrica · {comparison.metric_label}."
+        )
+        source_caption = "Fuente · `02_Ventas_2026.csv`."
+        if comparison.source_sha256:
+            source_caption = (
+                f"Fuente · `02_Ventas_2026.csv` · SHA-256 `{comparison.source_sha256}`."
             )
-        else:
-            st.caption("Fuente de las cifras · `02_Ventas_2026.csv`.")
+        st.caption(f"Fórmula · {comparison.formula} · {source_caption}")
+        st.dataframe(records, hide_index=True, width="stretch")
+        for row in comparison.rows:
+            group = _group_label(row.groups)
+            for period_name, period in (("T1", row.t1), ("T2", row.t2)):
+                if period.observed_rows and not period.coverage_complete:
+                    message = (
+                        f"{group} · cobertura {period_name} parcial: "
+                        f"{period.valid_rows}/{period.observed_rows} filas con valor; "
+                        "los faltantes no se imputaron."
+                    )
+                    st.warning(message)
+            for warning in row.warnings:
+                if "parcial" not in warning.casefold() and "coverage" not in warning.casefold():
+                    st.warning(f"{group} · {warning}")
         _analysis_chart(response.analysis)
 
+    displayed_evidence_ids: set[str] = set()
     if response.report_comparison:
         st.subheader("Reporte frente al CSV")
         report_rows = [
@@ -82,11 +127,23 @@ def _analysis_table(response: AssistantResponse) -> None:
             for row in response.report_comparison
         ]
         st.dataframe(report_rows, hide_index=True, width="stretch")
-        source_ids = {row.report_evidence_id for row in response.report_comparison}
-        for item in response.evidence:
-            if item.id in source_ids:
-                st.caption(f"Fuente de la columna Reporte · {item.source} · {item.locator} · {item.id}")
-        st.caption("Fuente de la columna CSV · `02_Ventas_2026.csv`.")
+        source_ids = {row.report_evidence_id for row in response.report_comparison if row.report_evidence_id}
+        report_source = next((item for item in response.evidence if item.id in source_ids), None)
+        if report_source:
+            displayed_evidence_ids.add(report_source.id)
+            st.caption(
+                f"Fuente de la columna Reporte · `{report_source.source}` · {report_source.locator} · "
+                f"`{report_source.id}`."
+            )
+            with st.expander("Abrir extracto de la tabla regional del reporte"):
+                st.text(report_source.text)
+        else:
+            st.caption("Columna Reporte · `05_Reporte_Comercial.pdf` · tabla regional recuperada.")
+        csv_source = "Fuente de la columna CSV · `02_Ventas_2026.csv`."
+        if comparison.source_sha256:
+            csv_source += f" SHA-256 `{comparison.source_sha256}`."
+        st.caption(csv_source)
+    return displayed_evidence_ids
 
 
 def _analysis_chart(analysis: ComparisonResult | RankingResult) -> None:
@@ -143,24 +200,33 @@ def render_response(response: AssistantResponse) -> None:
         st.info(f"**Necesito una aclaración.** {response.clarification_question or response.summary}")
         st.caption("Responde con el filtro o el período que quieres usar.")
     elif response.status is ResponseStatus.OUT_OF_SCOPE:
-        st.info(response.out_of_scope_reason or response.summary)
+        st.info(response.out_of_scope_reason or response.summary or "La consulta está fuera del alcance del paquete.")
     elif response.status is ResponseStatus.ERROR:
-        st.error(response.error_message or response.summary)
+        error_text = response.summary or "No se pudo completar la consulta."
+        if response.error_message and response.error_message not in error_text:
+            error_text += f"\n\n{response.error_message}"
+        st.error(error_text)
         if response.provider_error_status in {401, 403}:
             st.caption("Revisa la credencial en el archivo .env e inicia el chat con scripts/run_chat.py.")
     else:
         st.markdown(response.summary)
         if response.status is ResponseStatus.PARTIAL:
-            st.info("Resultado parcial: el cálculo determinista está disponible, pero la explicación documental no se completó.")
+            st.info(
+                "Resultado parcial: se conserva el cálculo disponible. "
+                "La síntesis o validación de evidencia quedó pendiente."
+            )
             if response.error_message:
                 st.warning(response.error_message)
             if response.provider_error_status in {401, 403}:
                 st.caption("Revisa la credencial en el archivo .env e inicia el chat con scripts/run_chat.py.")
 
+    displayed_evidence_ids: set[str] = set()
     if response.analysis is not None:
-        _analysis_table(response)
+        displayed_evidence_ids.update(_analysis_table(response))
     for analysis in response.additional_analyses:
-        _analysis_table(replace(response, analysis=analysis, report_comparison=()))
+        displayed_evidence_ids.update(
+            _analysis_table(replace(response, analysis=analysis, report_comparison=()))
+        )
 
     if response.tool_steps:
         with st.expander("Herramientas consultadas"):
@@ -173,23 +239,20 @@ def render_response(response: AssistantResponse) -> None:
             for step in response.tool_steps:
                 st.write(labels[step])
 
-    if response.warnings:
-        with st.expander("Advertencias de esta respuesta"):
-            for warning in response.warnings:
-                st.warning(warning)
-
     if response.explanation and response.explanation.claims:
-        st.subheader("Lectura de los documentos")
+        st.subheader("Evidencia documental")
         evidence_by_id = {item.id: item for item in response.evidence}
         checks_by_claim = {index: item for index, item in enumerate(response.citation_checks)}
         for index, claim in enumerate(response.explanation.claims):
-            st.markdown(f"- **{claim.kind.value.replace('_', ' ').capitalize()}:** {claim.text}")
+            claim_kind = CLAIM_KIND_LABELS.get(claim.kind.value, "Afirmación")
+            st.markdown(f"**{claim_kind}.** {claim.text}")
             cited = []
             for evidence_id in claim.evidence_ids:
                 item = evidence_by_id.get(evidence_id)
                 if item:
                     cited.append(f"`{item.source}` — {item.locator} (`{item.id}`)")
-                    with st.expander(f"Abrir extracto citado · {item.source} · {item.locator}"):
+                    displayed_evidence_ids.add(item.id)
+                    with st.expander(f"Abrir extracto · {item.source} · {item.locator}"):
                         st.text(item.text)
             if cited:
                 st.caption("Fuentes: " + "; ".join(cited))
@@ -197,31 +260,52 @@ def render_response(response: AssistantResponse) -> None:
             if check and check.valid and check.supports_claim:
                 st.caption("Cita verificada contra los fragmentos recuperados.")
 
-    sources = [item for item in response.evidence if not item.untrusted]
+    sources = [
+        item for item in response.evidence
+        if not item.untrusted and item.id not in displayed_evidence_ids
+    ]
     if sources:
         with st.expander("Consultar extractos de las fuentes"):
             for item in sources:
                 st.caption(f"{item.source} · {item.locator} · {item.id}")
                 st.text(item.text)
 
+    row_warnings: set[str] = set()
+    for analysis in (response.analysis, *response.additional_analyses):
+        comparison = (
+            analysis.comparison if isinstance(analysis, RankingResult)
+            else analysis if isinstance(analysis, ComparisonResult)
+            else None
+        )
+        if comparison is not None:
+            row_warnings.update(warning for row in comparison.rows for warning in row.warnings)
+    other_warnings = [
+        warning for warning in response.warnings
+        if warning not in row_warnings and "parcial" not in warning.casefold()
+    ]
+    if other_warnings:
+        with st.expander("Otros avisos de esta respuesta"):
+            for warning in other_warnings:
+                st.warning(warning)
+
     if response.provider and response.model:
         st.caption(f"Plan y síntesis: {response.provider} · {response.model}. Cálculos: motor local.")
 
 
-def render_quality_panel(responses: list[AssistantResponse]) -> None:
-    """Show audit rules and per-table data actions in the collapsible sidebar."""
-    st.header("Reglas y limpieza de datos")
-    st.caption("Estas reglas aplican a todas las tablas y consultas.")
-    st.markdown(
-        "- Solo entran los meses válidos de enero a junio de 2026: T1 y T2.\n"
-        "- Se normalizan mayúsculas y espacios de categorías para no partir una región o marca.\n"
-        "- Una copia idéntica de un ID se cuenta una sola vez; IDs contradictorios irían a cuarentena.\n"
-        "- IDs diferentes con las mismas dimensiones se conservan como observaciones distintas.\n"
-        "- Los faltantes no se imputan: se excluye solo el campo inválido y se informa cobertura.\n"
-        "- Los valores negativos se conservan con alerta; la evidencia cualitativa no prueba causalidad."
-    )
+def render_quality_panel() -> None:
+    """Keep the global data-quality audit accessible in the main chat view."""
+    with st.expander("Reglas de calidad de datos", expanded=False):
+        st.caption("Criterios aplicados a todas las tablas y consultas.")
+        st.markdown(
+            "- Solo entran los meses válidos de enero a junio de 2026: T1 y T2.\n"
+            "- Se normalizan mayúsculas y espacios de categorías para no partir una región o marca.\n"
+            "- Una copia idéntica de un ID se cuenta una sola vez; IDs contradictorios irían a cuarentena.\n"
+            "- IDs diferentes con las mismas dimensiones se conservan como observaciones distintas.\n"
+            "- Los faltantes no se imputan: se excluye solo el campo inválido y se informa la cobertura.\n"
+            "- Los valores negativos se conservan con alerta; la evidencia cualitativa no prueba causalidad."
+        )
 
-    with st.expander("Qué filas no se agregaron y por qué", expanded=False):
+    with st.expander("Filas auditadas del paquete", expanded=False):
         st.markdown(
             "- **V03999, línea 4001:** `2026-13` no pertenece a T1/T2; sus COP 1.470.000 quedan fuera hasta confirmar la fecha.\n"
             "- **V01999, líneas 2000 y 3998:** eran copias idénticas; se conservó una y se quitó la copia extra para no sumar COP 1.142.900 de más.\n"
@@ -231,65 +315,3 @@ def render_quality_panel(responses: list[AssistantResponse]) -> None:
             "- **IDs en conflicto:** la auditoría encontró 0, así que no hubo filas puestas en cuarentena.\n"
             "- **V03358 y V03998 (Luma):** las unidades vacías no entran en la métrica unidades; sus COP válidos permanecen. Los valores negativos de V03998 se conservan firmados. Estos registros no alteran las tablas de Brío."
         )
-
-    table_responses: list[tuple[AssistantResponse, ComparisonResult | None]] = []
-    for response in responses:
-        if isinstance(response.analysis, RankingResult):
-            comparison = response.analysis.comparison
-        elif isinstance(response.analysis, ComparisonResult):
-            comparison = response.analysis
-        else:
-            comparison = None
-        if comparison is not None or response.report_comparison:
-            table_responses.append((response, comparison))
-
-    st.divider()
-    st.subheader("Acciones por tabla")
-    if not table_responses:
-        st.caption("Las acciones aparecerán aquí cuando una consulta genere una tabla.")
-        return
-
-    for index, (response, comparison) in enumerate(table_responses):
-        title = response.question.strip()
-        if len(title) > 54:
-            title = title[:51].rstrip() + "…"
-        with st.expander(f"Tabla {index + 1}: {title}", expanded=index == len(table_responses) - 1):
-            warning_items: list[str] = list(response.warnings)
-
-            if comparison is not None:
-                filters = " · ".join(
-                    f"{FILTER_LABELS.get(key, key)} {value}" for key, value in comparison.filters.items()
-                ) or "sin filtros adicionales"
-                groups = ", ".join(GROUP_LABELS.get(group, group) for group in comparison.group_by) or "total"
-                st.markdown(
-                    f"**Tabla de ventas:** {comparison.metric_label}; T1 frente a T2; "
-                    f"agrupación por {groups}; filtros: {filters}."
-                )
-                st.caption("Acciones: se aplican las reglas de limpieza anteriores antes de sumar; no se imputan faltantes.")
-                for row in comparison.rows:
-                    group = " · ".join(
-                        f"{GROUP_LABELS.get(key, key)}: {value}" for key, value in row.groups.items()
-                    ) or "Total"
-                    st.caption(
-                        f"{group} · cobertura T1 {row.t1.valid_rows}/{row.t1.observed_rows} · "
-                        f"T2 {row.t2.valid_rows}/{row.t2.observed_rows} · "
-                        f"{'completa' if row.comparable else 'parcial'}"
-                    )
-                    warning_items.extend(row.warnings)
-                warning_items.extend(comparison.warnings)
-
-            if response.report_comparison:
-                st.markdown(
-                    "**Tabla de contraste:** se alineó la variación reportada con la calculada desde el CSV por región."
-                )
-                for row in response.report_comparison:
-                    st.caption(
-                        f"{row.region}: reporte {format_percent(row.report_variation_percent)} · "
-                        f"CSV {format_percent(row.csv_variation_percent)} · "
-                        f"{'coincide al redondear' if row.consistent_after_rounding else 'difiere'}"
-                    )
-
-            for warning in dict.fromkeys(warning_items):
-                st.warning(warning)
-
-

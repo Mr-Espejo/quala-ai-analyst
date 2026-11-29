@@ -47,6 +47,33 @@ def _remove_uploaded_document() -> None:
     st.session_state["qualachat_upload_widget_version"] = version + 1
 
 
+def _merge_partial_retry(previous: AssistantResponse, current: AssistantResponse) -> AssistantResponse:
+    evidence_by_id = {item.id: item for item in previous.evidence}
+    evidence_by_id.update({item.id: item for item in current.evidence})
+    return replace(
+        previous,
+        status=ResponseStatus.PARTIAL,
+        summary=current.summary or previous.summary,
+        analysis=current.analysis or previous.analysis,
+        additional_analyses=current.additional_analyses or previous.additional_analyses,
+        report_comparison=current.report_comparison or previous.report_comparison,
+        evidence=tuple(evidence_by_id.values()),
+        explanation=current.explanation or previous.explanation,
+        citation_checks=current.citation_checks or previous.citation_checks,
+        tool_steps=tuple(dict.fromkeys((*previous.tool_steps, *current.tool_steps))),
+        warnings=tuple(dict.fromkeys((*previous.warnings, *current.warnings))),
+        error_message=current.error_message or previous.error_message,
+        provider_error_status=current.provider_error_status or previous.provider_error_status,
+        context=current.context or previous.context,
+        provider=current.provider or previous.provider,
+        model=current.model or previous.model,
+        execution_id=current.execution_id or previous.execution_id,
+        duration_ms=current.duration_ms or previous.duration_ms,
+        completed_at_utc=current.completed_at_utc or previous.completed_at_utc,
+        mode=current.mode,
+    )
+
+
 st.session_state.setdefault("qualachat_upload_widget_version", 0)
 
 MODE_LABELS = {
@@ -181,15 +208,6 @@ with st.sidebar:
         st.session_state.pop("qualachat_retry", None)
         st.rerun()
 
-with st.sidebar:
-    st.divider()
-    conversation_responses = [
-        message["response"]
-        for message in messages
-        if message.get("role") == "assistant" and "response" in message
-    ]
-    render_quality_panel(conversation_responses)
-
 st.title(f"QualaChat · {MODE_LABELS[mode.value]}")
 if mode is ChatMode.BRIO:
     st.caption("Consulta el desempeño de Brío y contrasta los resultados con la evidencia del paquete.")
@@ -213,6 +231,8 @@ for message in messages:
         else:
             render_response(message["response"])
 
+render_quality_panel()
+
 retry = retries_by_mode.get(mode.value)
 retry_requested = retry is not None and bool(messages) and st.button("Reintentar última pregunta")
 prompt_label = (
@@ -230,6 +250,7 @@ if prompt:
 
 if prompt or retry_requested:
     question, original_context = retry
+    progress_state = {"partial_response": None}
     with st.chat_message("assistant"):
         progress_slot = st.empty()
         partial_slot = st.empty()
@@ -242,6 +263,14 @@ if prompt or retry_requested:
                 progress_slot.info(message)
             partial_response = getattr(update, "partial_response", None)
             if partial_response is not None:
+                if (
+                    partial_response.analysis is not None
+                    or partial_response.additional_analyses
+                    or partial_response.report_comparison
+                    or partial_response.evidence
+                    or partial_response.explanation
+                ):
+                    progress_state["partial_response"] = partial_response
                 with partial_slot.container():
                     render_response(partial_response)
 
@@ -258,11 +287,70 @@ if prompt or retry_requested:
                 ask_options["mode"] = mode
             response = service.ask(question, **ask_options)
         except Exception:
-            response = AssistantResponse(
-                status=ResponseStatus.ERROR,
-                question=question,
-                summary="No se pudo procesar la pregunta. Puedes volver a intentarlo.",
+            progress_partial_response = progress_state["partial_response"]
+            if progress_partial_response is not None:
+                response = replace(
+                    progress_partial_response,
+                    status=ResponseStatus.PARTIAL,
+                    summary=(
+                        progress_partial_response.summary
+                        or "El cálculo está listo; la síntesis documental quedó pendiente."
+                    ),
+                    error_message=(
+                        "No se completó la síntesis y validación de la evidencia. "
+                        "Puedes reintentar esta pregunta sin duplicarla en el historial."
+                    ),
+                    context=progress_partial_response.context or original_context,
+                    mode=mode,
+                )
+            else:
+                response = AssistantResponse(
+                    status=ResponseStatus.ERROR,
+                    question=question,
+                    summary="No se pudo procesar la pregunta. Puedes volver a intentarlo.",
+                    mode=mode,
+                )
+        progress_partial_response = progress_state["partial_response"]
+        if progress_partial_response is not None and response.status is ResponseStatus.ERROR:
+            response = replace(
+                progress_partial_response,
+                status=ResponseStatus.PARTIAL,
+                error_message=(
+                    response.error_message
+                    or "No se completó la síntesis y validación de la evidencia. "
+                    "Puedes reintentar esta pregunta sin duplicarla en el historial."
+                ),
+                provider_error_status=response.provider_error_status,
+                context=progress_partial_response.context or original_context,
                 mode=mode,
+            )
+        elif progress_partial_response is not None and response.status in {
+            ResponseStatus.ANSWERED,
+            ResponseStatus.PARTIAL,
+        }:
+            evidence_by_id = {item.id: item for item in progress_partial_response.evidence}
+            evidence_by_id.update({item.id: item for item in response.evidence})
+            response = replace(
+                response,
+                analysis=response.analysis or progress_partial_response.analysis,
+                additional_analyses=(
+                    response.additional_analyses or progress_partial_response.additional_analyses
+                ),
+                report_comparison=(
+                    response.report_comparison or progress_partial_response.report_comparison
+                ),
+                evidence=tuple(evidence_by_id.values()),
+                tool_steps=tuple(dict.fromkeys((
+                    *progress_partial_response.tool_steps,
+                    *response.tool_steps,
+                ))),
+                warnings=tuple(dict.fromkeys((
+                    *progress_partial_response.warnings,
+                    *response.warnings,
+                ))),
+                execution_id=response.execution_id or progress_partial_response.execution_id,
+                provider=response.provider or progress_partial_response.provider,
+                model=response.model or progress_partial_response.model,
             )
         progress_slot.empty()
         partial_slot.empty()
@@ -271,19 +359,11 @@ if prompt or retry_requested:
             st.session_state.qualachat_context = response.context
         if retry_requested and not prompt:
             previous = messages[-1]["response"]
-            if previous.status is ResponseStatus.PARTIAL and response.status is ResponseStatus.ERROR:
-                # A failed retry must leave the earlier deterministic tables visible,
-                # while surfacing the latest safe provider error beside them.
-                response = replace(
-                    previous,
-                    error_message=response.error_message or previous.error_message,
-                    provider_error_status=response.provider_error_status,
-                    execution_id=response.execution_id or previous.execution_id,
-                    provider=response.provider or previous.provider,
-                    model=response.model or previous.model,
-                    duration_ms=response.duration_ms,
-                    completed_at_utc=response.completed_at_utc or previous.completed_at_utc,
-                )
+            if (
+                previous.status is ResponseStatus.PARTIAL
+                and response.status in {ResponseStatus.ERROR, ResponseStatus.PARTIAL}
+            ):
+                response = _merge_partial_retry(previous, response)
             messages[-1]["response"] = response
         else:
             messages.append({"role": "assistant", "response": response})

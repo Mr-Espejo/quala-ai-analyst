@@ -1,4 +1,5 @@
 import json
+from decimal import Decimal
 from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
@@ -6,9 +7,16 @@ from types import SimpleNamespace
 import pytest
 from streamlit.testing.v1 import AppTest
 
+from qualachat.agents.protocol import AgentAction
 from qualachat import llm, service
 from qualachat.analytics import compare_periods, rank_regions
-from qualachat.contracts import SessionContext
+from qualachat.contracts import (
+    EvidenceClaim,
+    EvidenceClaimKind,
+    EvidenceTopic,
+    ExplanationDraft,
+    SessionContext,
+)
 from qualachat.documents import EvidenceChunk
 from qualachat.llm import GeminiIntentAdapter, LLMServiceError
 from qualachat.service import AssistantResponse, AssistantService, ResponseStatus
@@ -258,7 +266,7 @@ def test_retry_preserves_question_and_follow_up_context(monkeypatch):
     assert not any(button.label == "Reintentar última pregunta" for button in app.button)
 
 
-def test_streamlit_chat_shows_figures_and_moves_coverage_to_left_sidebar(monkeypatch):
+def test_streamlit_chat_shows_figures_coverage_and_citation_with_the_answer(monkeypatch):
     def fake_ask(self, question, *, context=None, on_progress=None):
         return AssistantResponse(
             status=ResponseStatus.ANSWERED,
@@ -274,6 +282,12 @@ def test_streamlit_chat_shows_figures_and_moves_coverage_to_left_sidebar(monkeyp
                     source_kind="report",
                 ),
             ),
+            explanation=ExplanationDraft(claims=[EvidenceClaim(
+                kind=EvidenceClaimKind.OBSERVED_FACT,
+                topic=EvidenceTopic.REPORT_CENTER_HIGHEST_DROP,
+                text="El reporte prioriza la región Centro como foco comercial.",
+                evidence_ids=["REP-01"],
+            )]),
         )
 
     monkeypatch.setattr(AssistantService, "ask", fake_ask)
@@ -283,12 +297,16 @@ def test_streamlit_chat_shows_figures_and_moves_coverage_to_left_sidebar(monkeyp
     assert not app.exception
     table = app.dataframe[0].value
     assert list(table["Región"]) == ["Sur", "Centro", "Occidente", "Norte", "Oriente"]
-    assert "Cobertura T2" not in table.columns
-    assert any("T2 78/79" in item.value for item in app.caption)
-    assert any("T2 es parcial" in item.value for item in app.warning)
+    assert table.iloc[0]["Variación"] == "-30,27%"
+    assert table.iloc[0]["Cobertura T2"] == "78/79 · parcial"
+    assert any("Sur · cobertura T2 parcial: 78/79" in item.value for item in app.warning)
+    assert any("Período" in item.value and "Métrica" in item.value for item in app.caption)
+    assert any("Fórmula" in item.value and "02_Ventas_2026.csv" in item.value for item in app.caption)
     assert any("02_Ventas_2026.csv" in item.value for item in app.caption)
     assert any("REP-01" in item.value for item in app.caption)
+    assert any("El reporte prioriza" in item.value for item in app.markdown)
     assert any("Diagnóstico preliminar" in item.value for item in app.text)
+    assert any("Abrir extracto · 05_Reporte_Comercial.pdf" in item.label for item in app.expander)
     assert len(app.get("vega_lite_chart")) == 1
     assert any("Variación calculada por región" in item.value for item in app.subheader)
 
@@ -324,8 +342,125 @@ def test_streamlit_shows_progress_and_partial_analysis_before_final_answer(monke
     assert not app.exception
     assert progress_messages == ["Cálculo disponible; revisando la evidencia recuperada."]
     assert any("Respuesta final validada" in item.value for item in app.markdown)
-    # The partial content is rendered through a replaceable placeholder while
-    # ask() is running, then the final answer replaces it on the rerun.
+    assert app.session_state.qualachat_messages[-1]["response"].status is ResponseStatus.ANSWERED
+    assert len(app.dataframe) == 1
+    assert app.dataframe[0].value.iloc[0]["Región"] == "Sur"
+
+
+def test_streamlit_follow_up_inherits_filters_and_applies_the_new_channel(monkeypatch):
+    class ScriptedAgent:
+        provider = "test"
+        model = "simulated"
+
+        def __init__(self):
+            self.actions = iter([
+                {
+                    "action": "query_sales",
+                    "sales": {
+                        "group_by": ["channel"],
+                        "filters": {"region": "Sur", "presentation": "Familiar"},
+                    },
+                },
+                {"action": "answer", "summary": "Ventas por canal para Sur y Familiar."},
+                {
+                    "action": "query_sales",
+                    "sales": {"filters": {"channel": "Moderno"}},
+                },
+                {
+                    "action": "answer",
+                    "summary": "El canal moderno varió [[s1.r1.change]].",
+                },
+            ])
+
+        def choose_action(self, payload):
+            return AgentAction.model_validate(next(self.actions))
+
+    agent = ScriptedAgent()
+    monkeypatch.setattr(service, "create_intent_adapter", lambda: agent)
+    app = AppTest.from_file(str(PROJECT / "app.py"), default_timeout=30).run()
+    app.chat_input[0].set_value("Compara Familiar por canal en Sur").run()
+    app.chat_input[0].set_value("¿Y en el canal moderno?").run()
+
+    assert not app.exception
+    messages = app.session_state.qualachat_messages
+    assert len(messages) == 4
+    response = messages[-1]["response"]
+    assert response.analysis.filters == {
+        "region": "Sur",
+        "canal": "Moderno",
+        "presentacion": "Familiar",
+    }
+    assert response.analysis.rows[0].variation_percent.quantize(Decimal("0.01")) == Decimal("-30.18")
+    assert list(app.dataframe[-1].value["Variación"]) == ["-30,18%"]
+    filter_captions = [item.value for item in app.caption if "Filtros aplicados" in item.value]
+    filter_caption = filter_captions[-1]
+    assert all(value in filter_caption for value in ("Sur", "Moderno", "Familiar"))
+
+
+def test_streamlit_keeps_progress_sources_after_exception_and_retries_without_duplicate(monkeypatch):
+    calls = []
+
+    def fake_ask(self, question, *, context=None, on_progress=None):
+        calls.append(question)
+        if len(calls) <= 2:
+            partial = AssistantResponse(
+                status=ResponseStatus.PARTIAL,
+                question=question,
+                summary="El cálculo regional está disponible.",
+                analysis=rank_regions(self.database),
+                evidence=(
+                    (EvidenceChunk(
+                        id="REP-PARTIAL",
+                        source="05_Reporte_Comercial.pdf",
+                        locator="Página 1 · tabla regional",
+                        text="Centro: −23 % según el reporte preliminar.",
+                        source_kind="report",
+                    ),)
+                    if len(calls) == 1 else ()
+                ),
+            )
+            on_progress(SimpleNamespace(
+                message="El cálculo está listo; preparando la síntesis.",
+                partial_response=partial,
+            ))
+            raise RuntimeError("private simulated synthesis failure")
+        return AssistantResponse(
+            status=ResponseStatus.ANSWERED,
+            question=question,
+            summary="La respuesta se recuperó al reintentar.",
+            analysis=rank_regions(self.database),
+        )
+
+    monkeypatch.setattr(AssistantService, "ask", fake_ask)
+    app = AppTest.from_file(str(PROJECT / "app.py"), default_timeout=30).run()
+    question = "¿Qué región tuvo la mayor caída y qué indica el reporte?"
+    app.chat_input[0].set_value(question).run()
+
+    assert not app.exception
+    response = app.session_state.qualachat_messages[-1]["response"]
+    assert response.status is ResponseStatus.PARTIAL
+    assert response.analysis is not None
+    assert any(item.id == "REP-PARTIAL" for item in response.evidence)
+    assert len(app.dataframe) == 1
+    assert any("síntesis y validación" in item.value for item in app.warning)
+    assert not any("private simulated" in item.value for item in [*app.error, *app.warning])
+
+    next(button for button in app.button if button.label == "Reintentar última pregunta").click().run()
+
+    assert not app.exception
+    assert calls == [question, question]
+    assert len(app.session_state.qualachat_messages) == 2
+    assert app.session_state.qualachat_messages[0]["content"] == question
+    retry_response = app.session_state.qualachat_messages[-1]["response"]
+    assert retry_response.status is ResponseStatus.PARTIAL
+    assert any(item.id == "REP-PARTIAL" for item in retry_response.evidence)
+    assert len(app.dataframe) == 1
+
+    next(button for button in app.button if button.label == "Reintentar última pregunta").click().run()
+
+    assert not app.exception
+    assert calls == [question, question, question]
+    assert len(app.session_state.qualachat_messages) == 2
     assert app.session_state.qualachat_messages[-1]["response"].status is ResponseStatus.ANSWERED
 
 
@@ -424,6 +559,11 @@ def test_chat_keeps_report_comparison_and_recovers_document_citations(monkeypatc
     assert all("internal transport diagnostic" not in item.value for item in app.warning)
     center = app.dataframe[1].value.set_index("Región").loc["Centro"]
     assert (center["Reporte"], center["CSV"]) == ("-23,00%", "-9,03%")
+    assert any(
+        item.label == "Abrir extracto de la tabla regional del reporte"
+        for item in app.expander
+    )
+    assert any("| Centro | -23 % |" in item.value for item in app.text)
 
     next(button for button in app.button if button.label == "Reintentar última pregunta").click().run()
 

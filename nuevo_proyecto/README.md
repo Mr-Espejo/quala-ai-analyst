@@ -10,7 +10,7 @@ Aplicación local de análisis comercial con un selector de dos modos: **Brío**
 - Contraste de cifras calculadas frente a las del reporte.
 - Preguntas de seguimiento con conservación de filtros en la sesión.
 - Carga temporal de una investigación PDF/DOCX desde el chat, con citas por archivo y página/sección.
-- Cobertura, limpieza y advertencias centralizadas en un panel izquierdo desplegable, con acciones documentadas por tabla.
+- Cobertura y avisos junto a la cifra afectada; criterios de limpieza y auditoría disponibles en desplegables de la vista del chat.
 
 Los datos del paquete son sintéticos. La aplicación no reemplaza la validación humana de decisiones comerciales.
 
@@ -120,7 +120,7 @@ La suite normal usa respuestas simuladas donde corresponde y no requiere una cla
 
 Los archivos del caso están copiados en `data/sources/`. `source_manifest.json` registra sus hashes SHA-256. La auditoría independiente del CSV está en `auditoria/` y la referencia calculada está en `auditoria/referencia_brio.json`.
 
-Ambos modos usan el mismo motor y los mismos filtros de calidad. El catálogo de **Comparar marcas** se deriva de los nombres del CSV y el backend valida cada selección. El modo **Brío** fija su alcance en el backend aunque el modelo proponga otra marca. El motor limita las ventas a los meses válidos de enero a junio de 2026, recorta espacios y normaliza variantes de marca y categorías, cuenta una sola copia de IDs exactamente duplicados, excluye IDs conflictivos y no deduplica observaciones por dimensiones. No imputa valores faltantes: los excluye solo de la métrica afectada e informa la cobertura. Conserva los movimientos negativos con su signo y muestra una advertencia en la marca o grupo correspondiente. La tabla muestra cifras, marcas, filtros, períodos, fórmula, cobertura y fuente; la barra izquierda reúne reglas, avisos y acciones de limpieza.
+Ambos modos usan el mismo motor y los mismos filtros de calidad. El catálogo de **Comparar marcas** se deriva de los nombres del CSV y el backend valida cada selección. El modo **Brío** fija su alcance en el backend aunque el modelo proponga otra marca. El motor limita las ventas a los meses válidos de enero a junio de 2026, recorta espacios y normaliza variantes de marca y categorías, cuenta una sola copia de IDs exactamente duplicados, excluye IDs conflictivos y no deduplica observaciones por dimensiones. No imputa valores faltantes: los excluye solo de la métrica afectada e informa la cobertura. Conserva los movimientos negativos con su signo y muestra un aviso para la marca o grupo correspondiente. Cada respuesta presenta cifras, filtros, períodos, fórmula, cobertura y fuente; el extracto del reporte puede abrirse desde el contraste. El panel lateral muestra el estado de los insumos y el proveedor; las reglas y la auditoría se consultan en desplegables de la vista del chat.
 
 La fuente cuantitativa es el CSV original. La investigación de consumidor, las observaciones comerciales y el reporte corresponden al caso Brío. En **Comparar marcas**, esas fuentes no explican las causas del desempeño de otras marcas; para atribuirles causas se requiere investigación específica. Las citas documentales se identifican por archivo y localizador y se atribuyen a Brío.
 
