@@ -82,6 +82,10 @@ agrupación, el período, la selección de marcas aplicable y todos los filtros 
 siguen vigentes. En el historial, periods.months enumera los meses efectivos.
 Para mantener un filtro, copia su valor. Para cambiarlo, envía el valor nuevo.
 Para quitarlo, omítelo o envía null. El motor ejecuta los filtros tal como los envías.
+Si el usuario pide un nuevo alcance exclusivo, aplica los filtros que incluye
+en ese alcance y quita los filtros anteriores que no reafirma. Conserva el
+período y el desglose si no los cambia. Si el usuario añade una condición sin
+restringir de forma exclusiva el alcance, conserva los demás filtros vigentes.
 Usa sales_filter_options de mode_context para resolver alternativas a un valor
 ya seleccionado. Si el usuario excluye ese valor, consulta solo los valores
 alternativos pertinentes. Si son varios, puedes consultarlos por separado.
@@ -96,7 +100,11 @@ el pasaje citado. Las cifras calculadas van en summary con referencias del motor
 Usa el resumen para explicar el análisis y los resultados del motor. En el resumen,
 usa referencias como [[s1.r1.change]] para valores oficiales. Los resultados
 indican exactamente las referencias disponibles. Escribe T1 y T2 normalmente;
-evita escribir cifras sin referencia. display_results indica qué tablas mostrar
+evita escribir cifras sin referencia. En resultados mensuales, cada referencia
+inserta la cifra junto con su período calculado. Usa la referencia para cada
+importe o cantidad y evita repetir el nombre del mes al lado de la cifra. Si
+enumeras valores de períodos distintos, usa una línea por período.
+display_results indica qué tablas mostrar
 y su orden. Si no lo indicas se mostrarán las tablas ejecutadas.
 Las referencias ya incluyen las unidades o símbolos correspondientes. Escribe
 la referencia sola, sin anteponer COP ni añadir un signo de porcentaje.

@@ -57,6 +57,43 @@ from qualachat.agents.analyst import (
 )
 
 
+_MONTH_NAMES = ("enero", "febrero", "marzo", "abril", "mayo", "junio",
+                "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre")
+_MONTH_LABEL = re.compile(r"\b(?:\d{4}-(?:0[1-9]|1[0-2])|" + "|".join(_MONTH_NAMES) + r")\b", re.IGNORECASE)
+
+
+def _monthly_reference_periods(results):
+    return {
+        f"{result_id}.r{index}.total": ((row.groups["month"],) if "month" in row.groups else result.months)
+        for result_id, result in results.items() if isinstance(result, SalesTotalResult)
+        for index, row in enumerate(result.rows, 1)
+    }
+
+
+def _monthly_period_notice(summary, periods):
+    # Match only labels in the synthesis. Planning and filtering remain model-owned.
+    for line in re.split(r"[\n;]|(?<=[.!?])\s+", summary):
+        refs = [match for match in REFERENCE.finditer(line) if match[1] in periods]
+        if not refs:
+            continue
+        start = 0
+        for index, ref in enumerate(refs):
+            end = len(line) if index == len(refs) - 1 else ref.end()
+            labels = _MONTH_LABEL.findall(line[start:end].casefold())
+            stated = {
+                label if "-" in label else f"2026-{_MONTH_NAMES.index(label) + 1:02}"
+                for label in labels
+            }
+            expected = periods[ref[1]]
+            if stated and (not stated <= set(expected) or not {expected[0], expected[-1]} <= stated):
+                return (
+                    f"La referencia [[{ref[1]}]] corresponde a {', '.join(expected)}. "
+                    "Usa una línea por período y deja que la referencia añada el mes calculado."
+                )
+            start = ref.end()
+    return None
+
+
 class AgentGraphRuntime:
     """Per-request dependencies and node handlers for one tool-agent graph."""
 
@@ -521,15 +558,9 @@ class AgentGraphRuntime:
         for item in evidence.values():
             for literal in (item.source, item.id, item.locator):
                 raw_summary = re.sub(re.escape(literal), "", raw_summary, flags=re.IGNORECASE)
-        for month in {
-            *ALL_VALID_MONTHS,
-            *(
-                month
-                for result in results.values()
-                if isinstance(result, SalesTotalResult)
-                for month in result.months
-            ),
-        }:
+        monthly_periods = _monthly_reference_periods(results)
+        selected_months = {month for months in monthly_periods.values() for month in months}
+        for month in selected_months or (ALL_VALID_MONTHS if not monthly_periods else ()):
             raw_summary = re.sub(rf"\b{re.escape(month)}\b", "", raw_summary)
         for result in results.values():
             comparison = result.comparison if isinstance(result, RankingResult) else result
@@ -545,12 +576,14 @@ class AgentGraphRuntime:
                             flags=re.IGNORECASE,
                         )
         raw_summary = re.sub(r"\bT[12]\b|\b2026\b", "", raw_summary)
-        known_numbers = _summary_numbers(" ".join(numeric_references.values()))
+        known_numbers = _summary_numbers(" ".join(
+            value for key, value in numeric_references.items() if key not in monthly_periods
+        ))
         cited_sources = cited_refs & evidence.keys()
         for source_id in cited_sources:
             known_numbers.update(_summary_numbers(evidence[source_id].text))
 
-        error_notice = None
+        error_notice = _monthly_period_notice(summary, monthly_periods)
         unknown_refs = sorted(cited_refs - references.keys())
         unverified_numbers = sorted(_summary_numbers(raw_summary) - known_numbers)
         if unknown_refs or unverified_numbers:
@@ -614,7 +647,14 @@ class AgentGraphRuntime:
                 agent_retry_count=state.get("agent_retry_count", 0) + 1,
             )
 
-        rendered = REFERENCE.sub(lambda match: references[match[1]], summary)
+        rendered_references = {
+            **references,
+            **{
+                key: f"{references[key]} ({', '.join(months)})"
+                for key, months in monthly_periods.items()
+            },
+        }
+        rendered = REFERENCE.sub(lambda match: rendered_references[match[1]], summary)
         rendered = re.sub(r"%\s*%", "%", rendered)
         rendered = re.sub(r"(COP [\d.,-]+)\s+COP\b", r"\1", rendered)
         self._log_stage(

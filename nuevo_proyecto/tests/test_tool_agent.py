@@ -180,6 +180,25 @@ def test_monthly_summary_accepts_engine_coverage_and_reports_specific_invalid_nu
     assert "COP 487.754.400" in result.summary
 
 
+def test_monthly_summary_rejects_a_literal_total_and_a_reference_under_the_wrong_month(tmp_path):
+    database = tmp_path / "sales.sqlite3"
+    ingest_sales_csv(default_sources_dir() / "02_Ventas_2026.csv", database)
+    adapter = ScriptedGemini([
+        {"action": "query_sales", "sales": {"months": ["2026-01", "2026-02"], "group_by": ["month"]}},
+        {"action": "answer", "summary": "En junio (2026-06), Brío vendió COP 487.754.400."},
+        {"action": "answer", "summary": "En enero, Brío vendió [[s1.r2.total]]."},
+        {"action": "answer", "summary": "Brío vendió [[s1.r2.total]]."},
+    ])
+    chat = AssistantService(database=database, corpus=(), llm=adapter, agentic=True)
+
+    result = chat.ask("Compara enero y febrero en venta neta")
+
+    assert result.status is ResponseStatus.ANSWERED
+    assert result.summary == "Brío vendió COP 487.754.400 (2026-02)."
+    assert "Cifras sin referencia del motor" in adapter.payloads[2]["tool_results"][-1]["notice"]
+    assert "corresponde a 2026-02" in adapter.payloads[3]["tool_results"][-1]["notice"]
+
+
 def test_weekly_question_returns_out_of_scope_without_calculating(tmp_path):
     database = tmp_path / "sales.sqlite3"
     ingest_sales_csv(default_sources_dir() / "02_Ventas_2026.csv", database)
