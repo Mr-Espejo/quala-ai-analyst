@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from time import perf_counter
 import re
 import sqlite3
 from uuid import uuid4
 
-from qualachat.analytics import ComparisonResult, QueryValidationError, brand_catalog, rank_regions
+from qualachat.analytics import ComparisonResult, SalesTotalResult, T1_MONTHS, T2_MONTHS, QueryValidationError, brand_catalog, rank_regions
 from qualachat.agents.protocol import AgentExplanation
 from qualachat.contracts import ChatMode, EvidenceTopic, Metric, SessionContext
 from qualachat.llm import ErrorKind, LLMError, LLMServiceError
@@ -41,14 +41,19 @@ TOOL_LABELS = {
 }
 
 
-def _sales_payload(result_id: str, comparison: ComparisonResult, references: dict[str, str]) -> dict:
+def _sales_payload(result_id: str, comparison: ComparisonResult | SalesTotalResult, references: dict[str, str]) -> dict:
     rows = []
     for index, row in enumerate(comparison.rows, 1):
         prefix = f"{result_id}.r{index}"
-        values = {
-            "t1": row.t1.total, "t2": row.t2.total,
-            "difference": row.difference, "change": row.variation_percent,
-        }
+        if isinstance(comparison, SalesTotalResult):
+            values = {"total": row.value.total}
+            period_values = (row.value,)
+        else:
+            values = {
+                "t1": row.t1.total, "t2": row.t2.total,
+                "difference": row.difference, "change": row.variation_percent,
+            }
+            period_values = (row.t1, row.t2)
         for name, value in values.items():
             if name == "change":
                 display = format_percent(value)
@@ -61,7 +66,8 @@ def _sales_payload(result_id: str, comparison: ComparisonResult, references: dic
             "group": dict(row.groups),
             "values": {name: str(value) if value is not None else None for name, value in values.items()},
             "refs": {name: f"[[{prefix}.{name}]]" for name in values},
-            "coverage": [f"{row.t1.valid_rows}/{row.t1.observed_rows}", f"{row.t2.valid_rows}/{row.t2.observed_rows}"],
+            "coverage": [f"{period.valid_rows}/{period.observed_rows}" for period in period_values],
+            "warnings": list(row.warnings),
         })
     observed_brands = {
         row.groups["brand"] for row in comparison.rows if row.groups.get("brand")
@@ -78,7 +84,11 @@ def _sales_payload(result_id: str, comparison: ComparisonResult, references: dic
         "brands": sorted(observed_brands),
         "filters": comparison.filters,
         "group_by": list(comparison.group_by),
-        "periods": {"t1": "2026-01 a 2026-03", "t2": "2026-04 a 2026-06"},
+        "periods": (
+            {"months": list(comparison.months)} if isinstance(comparison, SalesTotalResult)
+            else {"t1": f"{T1_MONTHS[0]} a {T1_MONTHS[-1]}", "t2": f"{T2_MONTHS[0]} a {T2_MONTHS[-1]}"}
+        ),
+        "warnings": list(comparison.warnings),
         "formula": comparison.formula,
         "source": {"name": "02_Ventas_2026.csv", "sha256": comparison.source_sha256},
         "rows": rows,
@@ -117,7 +127,13 @@ def _summary_numbers(text: str) -> set[tuple[str, bool]]:
             value = value.replace(",", ".")
         else:
             value = value.replace(".", "").replace(",", ".")
-        normalized = str(Decimal(value).normalize()) if value.count(".") <= 1 else f"invalid:{value}"
+        if value.count(".") <= 1:
+            try:
+                normalized = str(Decimal(value).normalize())
+            except InvalidOperation:
+                normalized = f"invalid:{value}"
+        else:
+            normalized = f"invalid:{value}"
         numbers.add((normalized, percent))
     return numbers
 

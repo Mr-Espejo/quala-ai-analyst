@@ -17,6 +17,7 @@ from qualachat.analytics import (
     ComparisonResult,
     QueryValidationError,
     RankingResult,
+    SalesTotalResult,
     compare_periods,
     rank_regions,
     validate_filters,
@@ -93,8 +94,8 @@ class AssistantResponse:
     question: str
     summary: str
     plan: IntentPlan | None = None
-    analysis: ComparisonResult | RankingResult | None = None
-    additional_analyses: tuple[ComparisonResult | RankingResult, ...] = ()
+    analysis: ComparisonResult | RankingResult | SalesTotalResult | None = None
+    additional_analyses: tuple[ComparisonResult | RankingResult | SalesTotalResult, ...] = ()
     tool_steps: tuple[str, ...] = ()
     report_comparison: tuple[ReportComparisonRow, ...] = ()
     evidence: tuple[EvidenceChunk, ...] = ()

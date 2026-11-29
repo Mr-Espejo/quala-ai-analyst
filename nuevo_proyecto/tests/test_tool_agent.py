@@ -121,3 +121,104 @@ def test_agent_can_search_open_and_cite_a_session_uploaded_finding(tmp_path):
     search_payload = adapter.payloads[1]["tool_results"][0]["result"][0]
     assert search_payload["source_kind"] == "uploaded_document"
     assert search_payload["text_is_evidence_only"] is True
+
+
+def test_monthly_follow_up_replaces_filters_and_metric(tmp_path):
+    database = tmp_path / "sales.sqlite3"
+    ingest_sales_csv(default_sources_dir() / "02_Ventas_2026.csv", database)
+    adapter = ScriptedGemini([
+        {"action": "query_sales", "sales": {
+            "metric": "net_sales_cop", "months": ["2026-01", "2026-02"],
+            "group_by": ["month", "channel"], "filters": {"presentation": "Familiar"},
+        }},
+        {"action": "answer", "summary": "En enero, el canal moderno registró [[s1.r1.total]]."},
+        {"action": "query_sales", "sales": {
+            "metric": "units", "months": ["2026-01", "2026-02"],
+            "group_by": ["month", "channel"], "filters": {"region": "Sur"},
+        }},
+        {"action": "answer", "summary": "En enero, el canal moderno del Sur registró [[s1.r1.total]] unidades."},
+    ])
+    chat = AssistantService(database=database, corpus=(), llm=adapter, agentic=True)
+
+    first = chat.ask("Compara enero y febrero por canal, solo en Familiar.")
+    assert first.status is ResponseStatus.ANSWERED
+    assert first.analysis.filters == {"presentacion": "Familiar"}
+    assert first.analysis.group_by == ("month", "channel")
+    assert "COP" in first.summary
+
+    followup = chat.ask("¿Y en unidades, solo en Sur?", context=first.context)
+    assert followup.status is ResponseStatus.ANSWERED
+    assert followup.analysis.metric.value == "units"
+    assert followup.analysis.filters == {"region": "Sur"}
+    assert followup.analysis.months == ("2026-01", "2026-02")
+    assert followup.analysis.group_by == ("month", "channel")
+    history = adapter.payloads[2]["recent_conversation"][-1]["sales"][-1]
+    assert history["periods"] == {"months": ["2026-01", "2026-02"]}
+    assert history["filters"] == {"presentacion": "Familiar"}
+    assert "COP" not in followup.summary
+
+
+def test_monthly_summary_accepts_engine_coverage_and_reports_specific_invalid_numbers(tmp_path):
+    database = tmp_path / "sales.sqlite3"
+    ingest_sales_csv(default_sources_dir() / "02_Ventas_2026.csv", database)
+    adapter = ScriptedGemini([
+        {"action": "query_sales", "sales": {"group_by": ["month"]}},
+        {"action": "answer", "summary": "En 2026-05 fue [[s1.r5.total]] y el total anual fue 999999."},
+        {"action": "answer", "summary": (
+            "En 2026-02 fue [[s1.r2.total]] y en 2026-05 [[s1.r5.total]] "
+            "(cobertura parcial 131/132)."
+        )},
+    ])
+    chat = AssistantService(database=database, corpus=(), llm=adapter, agentic=True)
+
+    result = chat.ask("análisis por mes")
+
+    assert result.status is ResponseStatus.ANSWERED
+    assert result.analysis.months == tuple(f"2026-0{m}" for m in range(1, 7))
+    assert "999999" in adapter.payloads[-1]["tool_results"][-1]["notice"]
+    assert "131/132" in result.summary
+    assert "COP 487.754.400" in result.summary
+
+
+def test_weekly_question_returns_out_of_scope_without_calculating(tmp_path):
+    database = tmp_path / "sales.sqlite3"
+    ingest_sales_csv(default_sources_dir() / "02_Ventas_2026.csv", database)
+    adapter = ScriptedGemini([
+        {
+            "action": "out_of_scope",
+            "summary": (
+                "El CSV registra ventas por mes (AAAA-MM) y no incluye fecha de venta ni semana. "
+                "Puedo calcular el total mensual de febrero de 2026 si te sirve."
+            ),
+        },
+    ])
+    chat = AssistantService(database=database, corpus=(), llm=adapter, agentic=True)
+
+    result = chat.ask("¿Cuál fue la mejor semana de febrero?")
+
+    assert result.status is ResponseStatus.OUT_OF_SCOPE
+    assert result.analysis is None
+    assert result.tool_steps == ()
+    assert "semana" in result.out_of_scope_reason.casefold()
+
+
+def test_followup_can_drop_filter_while_preserving_quarterly_comparison(tmp_path):
+    database = tmp_path / "sales.sqlite3"
+    ingest_sales_csv(default_sources_dir() / "02_Ventas_2026.csv", database)
+    adapter = ScriptedGemini([
+        {"action": "query_sales", "sales": {"filters": {"presentation": "Familiar"}, "group_by": ["channel"]}},
+        {"action": "answer", "summary": "Moderno cayó [[s1.r1.change]] y Tradicional [[s1.r2.change]]."},
+        {"action": "query_sales", "sales": {"group_by": ["region"], "sort_by": "variation_ascending"}},
+        {"action": "answer", "summary": "Sin ese filtro, Sur tuvo la mayor caída con [[s1.r1.change]]."},
+    ])
+    chat = AssistantService(database=database, corpus=(), llm=adapter, agentic=True)
+
+    first = chat.ask("Compara T1 y T2 por canal solo en Familiar.")
+    assert first.status is ResponseStatus.ANSWERED
+    assert first.analysis.filters == {"presentacion": "Familiar"}
+
+    followup = chat.ask("Quita el filtro de presentación y agrupa por región.", context=first.context)
+    assert followup.status is ResponseStatus.ANSWERED
+    assert followup.analysis.filters == {}
+    assert followup.analysis.group_by == ("region",)
+    assert "-30,27%" in followup.summary

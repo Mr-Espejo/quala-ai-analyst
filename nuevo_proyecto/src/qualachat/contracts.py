@@ -51,6 +51,7 @@ class Dimension(str, Enum):
     CHANNEL = "channel"
     PRESENTATION = "presentation"
     BRAND = "brand"
+    MONTH = "month"
 
 
 class QueryFilters(BaseModel):

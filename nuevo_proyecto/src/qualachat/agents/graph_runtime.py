@@ -12,7 +12,16 @@ from typing import Any
 from pydantic import ValidationError
 
 from qualachat.agents.protocol import AgentAction, AgentExplanation
-from qualachat.analytics import QueryValidationError, brand_catalog, rank_regions, sales_filter_options
+from qualachat.analytics import (
+    ALL_VALID_MONTHS,
+    ComparisonResult,
+    QueryValidationError,
+    RankingResult,
+    SalesTotalResult,
+    brand_catalog,
+    rank_regions,
+    sales_filter_options,
+)
 from qualachat.contracts import ChatMode, SessionContext
 from qualachat.documents import EvidenceChunk
 from qualachat.llm import (
@@ -84,6 +93,8 @@ class AgentGraphRuntime:
             "brand_scope": "brio" if mode is ChatMode.BRIO else "catalog",
             "brand_catalog": sales_catalog,
             "sales_filter_options": sales_filter_options(),
+            "sales_available_months": list(ALL_VALID_MONTHS),
+            "sales_time_granularity": "month",
             "qualitative_scope": (
                 "La investigación de consumidor, las observaciones comerciales y el reporte "
                 "corresponden al caso Brío; un documento cargado conserva el alcance que declara."
@@ -261,10 +272,19 @@ class AgentGraphRuntime:
                 and not state.get("agent_repaired_output", False)
                 and count < MAX_DECISIONS
             ):
+                hint = ""
+                if isinstance(exc, ValidationError):
+                    reasons = [
+                        str(err.get("msg", "")).removeprefix("Value error, ").strip()
+                        for err in exc.errors(include_input=False, include_context=False)[:2]
+                        if err.get("msg")
+                    ]
+                    if reasons:
+                        hint = " Detalle: " + "; ".join(dict.fromkeys(reasons)) + "."
                 return self._notice(
                     state,
                     "La decisión anterior no cumplió el esquema. Si respondes, incluye summary, "
-                    "usa referencias para cifras y localizadores; mantén las citas en claims.",
+                    "usa referencias para cifras y localizadores; mantén las citas en claims." + hint,
                     agent_route="retry",
                     agent_decision_count=count,
                     agent_repaired_output=True,
@@ -501,6 +521,29 @@ class AgentGraphRuntime:
         for item in evidence.values():
             for literal in (item.source, item.id, item.locator):
                 raw_summary = re.sub(re.escape(literal), "", raw_summary, flags=re.IGNORECASE)
+        for month in {
+            *ALL_VALID_MONTHS,
+            *(
+                month
+                for result in results.values()
+                if isinstance(result, SalesTotalResult)
+                for month in result.months
+            ),
+        }:
+            raw_summary = re.sub(rf"\b{re.escape(month)}\b", "", raw_summary)
+        for result in results.values():
+            comparison = result.comparison if isinstance(result, RankingResult) else result
+            rows = getattr(comparison, "rows", ())
+            for row in rows:
+                periods = (row.value,) if isinstance(comparison, SalesTotalResult) else (row.t1, row.t2)
+                for period in periods:
+                    if period.observed_rows > 0:
+                        raw_summary = re.sub(
+                            rf"\b{period.valid_rows}\s*(?:/|de)\s*{period.observed_rows}\b",
+                            "",
+                            raw_summary,
+                            flags=re.IGNORECASE,
+                        )
         raw_summary = re.sub(r"\bT[12]\b|\b2026\b", "", raw_summary)
         known_numbers = _summary_numbers(" ".join(numeric_references.values()))
         cited_sources = cited_refs & evidence.keys()
@@ -508,8 +551,23 @@ class AgentGraphRuntime:
             known_numbers.update(_summary_numbers(evidence[source_id].text))
 
         error_notice = None
-        if not cited_refs <= references.keys() or not _summary_numbers(raw_summary) <= known_numbers:
-            error_notice = "Reformula el resumen usando únicamente las referencias marcadas en los resultados."
+        unknown_refs = sorted(cited_refs - references.keys())
+        unverified_numbers = sorted(_summary_numbers(raw_summary) - known_numbers)
+        if unknown_refs or unverified_numbers:
+            details = []
+            if unknown_refs:
+                details.append("Referencias no válidas: " + ", ".join(f"[[{ref}]]" for ref in unknown_refs))
+            if unverified_numbers:
+                formatted = ", ".join(f"{num}%" if is_pct else num for num, is_pct in unverified_numbers[:6])
+                details.append(f"Cifras sin referencia del motor: {formatted}")
+            available = ", ".join(f"[[{key}]]" for key in list(numeric_references)[:8])
+            available_hint = f" Referencias disponibles: {available}." if available else ""
+            error_notice = (
+                "Reformula el resumen usando únicamente las referencias marcadas en los resultados. "
+                + "; ".join(details)
+                + "."
+                + available_hint
+            )
 
         claims = AgentExplanation(claims=decision.claims) if decision.claims else None
         checks = ()

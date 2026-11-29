@@ -8,7 +8,7 @@ from decimal import Decimal, ROUND_HALF_UP
 
 import streamlit as st
 
-from qualachat.analytics import ComparisonResult, PeriodValue, RankingResult
+from qualachat.analytics import ComparisonResult, PeriodValue, RankingResult, SalesTotalResult
 from qualachat.contracts import ChatMode, Metric
 from qualachat.service import AssistantResponse, ResponseStatus, format_cop, format_percent
 
@@ -22,7 +22,7 @@ FILTER_LABELS = {
     "presentacion": "Presentación",
     "presentation": "Presentación",
 }
-GROUP_LABELS = {"brand": "Marca", "region": "Región", "channel": "Canal", "presentation": "Presentación"}
+GROUP_LABELS = {"brand": "Marca", "region": "Región", "channel": "Canal", "presentation": "Presentación", "month": "Mes"}
 CLAIM_KIND_LABELS = {
     "observed_fact": "Observación",
     "hypothesis": "Hipótesis",
@@ -53,23 +53,28 @@ def _analysis_table(response: AssistantResponse) -> set[str]:
     analysis = response.analysis
     if isinstance(analysis, RankingResult):
         comparison = analysis.comparison
-    elif isinstance(analysis, ComparisonResult):
+    elif isinstance(analysis, (ComparisonResult, SalesTotalResult)):
         comparison = analysis
     else:
         return set()
 
+    is_total = isinstance(comparison, SalesTotalResult)
     records = []
     for row in comparison.rows:
         record = {GROUP_LABELS.get(key, key): value for key, value in row.groups.items()}
-        record["T1 (ene–mar)"] = _format_metric_value(comparison.metric, row.t1.total)
-        record["Cobertura T1"] = _coverage_text(row.t1)
-        record["T2 (abr–jun)"] = _format_metric_value(comparison.metric, row.t2.total)
-        record["Cobertura T2"] = _coverage_text(row.t2)
-        record["Diferencia"] = _format_metric_value(comparison.metric, row.difference)
-        record["Variación"] = format_percent(row.variation_percent)
+        if is_total:
+            record[comparison.metric_label] = _format_metric_value(comparison.metric, row.value.total)
+            record["Cobertura"] = _coverage_text(row.value)
+        else:
+            record["T1 (ene–mar)"] = _format_metric_value(comparison.metric, row.t1.total)
+            record["Cobertura T1"] = _coverage_text(row.t1)
+            record["T2 (abr–jun)"] = _format_metric_value(comparison.metric, row.t2.total)
+            record["Cobertura T2"] = _coverage_text(row.t2)
+            record["Diferencia"] = _format_metric_value(comparison.metric, row.difference)
+            record["Variación"] = format_percent(row.variation_percent)
         records.append(record)
 
-    if records:
+    if records or is_total:
         st.subheader("Cálculo reproducible")
         if response.mode is ChatMode.COMPARE_BRANDS:
             queried_brands = {
@@ -85,20 +90,22 @@ def _analysis_table(response: AssistantResponse) -> set[str]:
         )
         if filters:
             st.caption(f"Filtros aplicados · {filters}")
-        st.caption(
-            f"Período · T1 (ene–mar 2026) frente a T2 (abr–jun 2026) · "
-            f"Métrica · {comparison.metric_label}."
-        )
+        period_label = ", ".join(comparison.months) if is_total else "T1 (ene–mar 2026) frente a T2 (abr–jun 2026)"
+        st.caption(f"Período · {period_label} · Métrica · {comparison.metric_label}.")
         source_caption = "Fuente · `02_Ventas_2026.csv`."
         if comparison.source_sha256:
             source_caption = (
                 f"Fuente · `02_Ventas_2026.csv` · SHA-256 `{comparison.source_sha256}`."
             )
         st.caption(f"Fórmula · {comparison.formula} · {source_caption}")
-        st.dataframe(records, hide_index=True, width="stretch")
+        if records:
+            st.dataframe(records, hide_index=True, width="stretch")
+        else:
+            st.info("La selección no tiene registros disponibles.")
         for row in comparison.rows:
             group = _group_label(row.groups)
-            for period_name, period in (("T1", row.t1), ("T2", row.t2)):
+            values = (("del período", row.value),) if is_total else (("T1", row.t1), ("T2", row.t2))
+            for period_name, period in values:
                 if period.observed_rows and not period.coverage_complete:
                     message = (
                         f"{group} · cobertura {period_name} parcial: "
@@ -146,8 +153,38 @@ def _analysis_table(response: AssistantResponse) -> set[str]:
     return displayed_evidence_ids
 
 
-def _analysis_chart(analysis: ComparisonResult | RankingResult) -> None:
+def _analysis_chart(analysis: ComparisonResult | RankingResult | SalesTotalResult) -> None:
     """Chart backend results directly; never aggregate or infer values in the UI."""
+    if isinstance(analysis, SalesTotalResult):
+        if len(analysis.rows) <= 1:
+            return
+        if analysis.group_by == ("month",):
+            chart_rows = [
+                {"Mes": row.groups["month"], analysis.metric_label: row.value.total}
+                for row in analysis.rows
+                if row.value.total is not None
+            ]
+            if chart_rows:
+                st.subheader("Evolución mensual")
+                st.bar_chart(chart_rows, x="Mes", y=analysis.metric_label)
+                st.caption(f"Totales calculados por el motor · {analysis.metric_label}.")
+            return
+        chart_rows = [
+            {
+                "Grupo": " · ".join(
+                    f"{GROUP_LABELS.get(key, key)}: {value}" for key, value in row.groups.items()
+                ) or "Total",
+                analysis.metric_label: row.value.total,
+            }
+            for row in analysis.rows
+            if row.value.total is not None
+        ]
+        if chart_rows:
+            st.subheader("Totales por grupo")
+            st.bar_chart(chart_rows, x="Grupo", y=analysis.metric_label, horizontal=True)
+            st.caption(f"Totales calculados por el motor · {analysis.metric_label}.")
+        return
+
     comparison = analysis.comparison if isinstance(analysis, RankingResult) else analysis
     if isinstance(analysis, RankingResult):
         chart_rows = [
@@ -274,7 +311,7 @@ def render_response(response: AssistantResponse) -> None:
     for analysis in (response.analysis, *response.additional_analyses):
         comparison = (
             analysis.comparison if isinstance(analysis, RankingResult)
-            else analysis if isinstance(analysis, ComparisonResult)
+            else analysis if isinstance(analysis, (ComparisonResult, SalesTotalResult))
             else None
         )
         if comparison is not None:

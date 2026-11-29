@@ -9,7 +9,7 @@ from streamlit.testing.v1 import AppTest
 
 from qualachat.agents.protocol import AgentAction
 from qualachat import llm, service
-from qualachat.analytics import compare_periods, rank_regions
+from qualachat.analytics import ALL_VALID_MONTHS, aggregate_sales, compare_periods, rank_regions
 from qualachat.contracts import (
     EvidenceClaim,
     EvidenceClaimKind,
@@ -565,6 +565,25 @@ def test_streamlit_charts_comparison_result_from_backend_rows(monkeypatch):
     assert len(app.get("vega_lite_chart")) == 1
     assert any("T1 frente a T2" in item.value for item in app.subheader)
     assert any("Venta neta (COP)" in item.value for item in app.caption)
+
+
+def test_streamlit_charts_monthly_sales_result_from_backend_rows(monkeypatch):
+    def fake_ask(self, question, *, context=None, on_progress=None):
+        return AssistantResponse(
+            status=ResponseStatus.ANSWERED,
+            question=question,
+            summary="Evolución mensual.",
+            analysis=aggregate_sales(self.database, months=ALL_VALID_MONTHS, group_by=("month",)),
+        )
+
+    monkeypatch.setattr(AssistantService, "ask", fake_ask)
+    app = AppTest.from_file(str(PROJECT / "app.py"), default_timeout=30).run()
+    app.chat_input[0].set_value("Análisis por mes").run()
+
+    assert not app.exception
+    assert len(app.get("vega_lite_chart")) == 1
+    assert any("Evolución mensual" in item.value for item in app.subheader)
+    assert any("2026-01, 2026-02" in item.value for item in app.caption)
 
 
 @pytest.mark.parametrize("fault", ["timeout", "invalid_json"])

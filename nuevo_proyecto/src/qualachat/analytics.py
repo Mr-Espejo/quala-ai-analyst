@@ -21,6 +21,7 @@ _DIMENSION_COLUMNS = {
     Dimension.CHANNEL: "canal",
     Dimension.PRESENTATION: "presentacion",
     Dimension.BRAND: "marca_key",
+    Dimension.MONTH: "mes",
 }
 _FILTER_COLUMNS = {
     "region": ("region", {"norte": "Norte", "centro": "Centro", "sur": "Sur", "oriente": "Oriente", "occidente": "Occidente"}),
@@ -114,6 +115,26 @@ class ComparisonResult:
     filters: Mapping[str, str]
     group_by: tuple[str, ...]
     rows: tuple[ComparisonRow, ...]
+    formula: str
+    source_sha256: str | None
+    warnings: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class SalesTotalRow:
+    groups: Mapping[str, str]
+    value: PeriodValue
+    warnings: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class SalesTotalResult:
+    metric: Metric
+    metric_label: str
+    filters: Mapping[str, str]
+    group_by: tuple[str, ...]
+    rows: tuple[SalesTotalRow, ...]
+    months: tuple[str, ...]
     formula: str
     source_sha256: str | None
     warnings: tuple[str, ...]
@@ -267,6 +288,7 @@ def _metric_quality_rows(
     metric_column: str,
     filters: Mapping[str, str],
     brands: Iterable[str],
+    months: tuple[str, ...] = ALL_VALID_MONTHS,
 ) -> tuple[int, int, int]:
     brand_keys = tuple(_brand_key(brand) for brand in brands)
     if not brand_keys:
@@ -274,6 +296,7 @@ def _metric_quality_rows(
     placeholders = ", ".join("?" for _ in brand_keys)
     where, params = _where(filters)
     and_where = _and_where(where)
+    month_filter = "mes IN (" + ", ".join("?" for _ in months) + ")"
     brand_where = where + (f" AND marca_key IN ({placeholders})" if where else f" WHERE marca_key IN ({placeholders})")
     duplicates = connection.execute(
         f"""
@@ -285,7 +308,7 @@ def _metric_quality_rows(
             SELECT trim(s.registro_id) AS registro_id, s.raw_json, count(*) AS copies
             FROM sales AS s
             WHERE {_BRAND_KEY_SQL.format(alias='s')} IN ({placeholders})
-              AND s.mes IN ('2026-01','2026-02','2026-03','2026-04','2026-05','2026-06'){and_where}
+              AND s.{month_filter}{and_where}
             GROUP BY trim(s.registro_id), s.raw_json
             HAVING count(*) > 1
         )
@@ -294,16 +317,16 @@ def _metric_quality_rows(
         JOIN id_profiles AS p ON p.registro_id = c.registro_id
         WHERE p.versions = 1
         """,
-        (*brand_keys, *params),
+        (*brand_keys, *months, *params),
     ).fetchone()[0]
     row = connection.execute(
         _BASE_CTES
         + f"""
         SELECT count(*) FILTER (WHERE {metric_column} IS NULL) AS missing_metric_rows,
                count(*) AS eligible_rows
-        FROM eligible{brand_where}
+        FROM eligible{brand_where} AND {month_filter}
         """,
-        (*params, *brand_keys),
+        (*params, *brand_keys, *months),
     ).fetchone()
     missing, rows = row or (0, 0)
     return int(duplicates or 0), int(missing or 0), int(rows or 0)
@@ -313,9 +336,11 @@ def _dataset_warnings(
     connection: sqlite3.Connection,
     filters: Mapping[str, str],
     brands: Iterable[str],
+    months: tuple[str, ...] = ALL_VALID_MONTHS,
 ) -> tuple[str, ...]:
     where, params = _where(filters)
     and_where = _and_where(where)
+    month_filter = "mes IN (" + ", ".join("?" for _ in months) + ")"
     warnings: list[str] = []
     for brand in brands:
         brand_key = _brand_key(brand)
@@ -343,18 +368,18 @@ def _dataset_warnings(
                 SELECT c.registro_id
                 FROM conflict_ids AS c
                 JOIN sales AS s ON trim(s.registro_id) = c.registro_id
-                WHERE {brand_predicate}{and_where}
+                WHERE {brand_predicate} AND s.{month_filter}{and_where}
                 GROUP BY c.registro_id
             )
             """,
-            (*brand_params, *params),
+            (*brand_params, *months, *params),
         ).fetchone()[0]
         if conflicts:
             warnings.append(
                 f"{brand_label}: se pusieron en cuarentena {conflicts} ID(s) repetidos con contenido en conflicto."
             )
 
-        duplicates, _, _ = _metric_quality_rows(connection, "venta_neta_cop", filters, (brand,))
+        duplicates, _, _ = _metric_quality_rows(connection, "venta_neta_cop", filters, (brand,), months)
         if duplicates:
             warnings.append(
                 f"{brand_label}: se descartó/descartaron {duplicates} copia(s) exacta(s) de IDs repetidos; no se deduplicaron combinaciones por dimensiones."
@@ -364,18 +389,156 @@ def _dataset_warnings(
             f"""
             SELECT count(*) FROM sales AS s
             WHERE {brand_predicate}
-              AND s.mes IN ('2026-01','2026-02','2026-03','2026-04','2026-05','2026-06')
+              AND s.{month_filter}
               AND (s.marca <> trim(s.marca) OR ({_BRAND_KEY_SQL.format(alias='s')} = 'brio' AND s.marca <> 'Brio')
                    OR s.region <> trim(s.region) OR s.canal <> trim(s.canal)
                    OR s.presentacion <> trim(s.presentacion)){and_where}
             """,
-            (*brand_params, *params),
+            (*brand_params, *months, *params),
         ).fetchone()[0]
         if normalized:
             warnings.append(
                 f"{brand_label}: se normalizaron espacios o mayúsculas en {normalized} fila(s) para reunir categorías equivalentes."
             )
     return tuple(warnings)
+
+
+def _sales_scope(connection, filters, brands):
+    raw_catalog = tuple(
+        _canonical_brand(str(row[0]))
+        for row in connection.execute(
+            "SELECT DISTINCT trim(marca) FROM sales WHERE trim(marca) <> '' ORDER BY lower(trim(marca))"
+        )
+    )
+    catalog = tuple(sorted(set(raw_catalog), key=str.casefold))
+    validated_filters = validate_filters(filters, brand_catalog=catalog or ("Brio",))
+    requested_brand = validated_filters.pop("marca", None)
+    if brands is None:
+        selected_brands = (requested_brand,) if requested_brand is not None else ("Brio",)
+    else:
+        candidates = (brands,) if isinstance(brands, str) else tuple(brands)
+        selected_brands = _validate_brands(candidates, catalog)
+        if requested_brand is not None and requested_brand not in selected_brands:
+            raise QueryValidationError("El filtro brand debe coincidir con la lista de marcas seleccionada.")
+        if requested_brand is not None and len(selected_brands) > 1:
+            raise QueryValidationError("Usa el filtro brand o la lista brands, no ambos a la vez.")
+
+    result_filters = dict(validated_filters)
+    if brands is not None or requested_brand is not None:
+        result_filters["marca"] = ", ".join(selected_brands)
+    return catalog, validated_filters, selected_brands, result_filters
+
+
+def _grouped_sales_scope(validated_filters, selected_brands, dimensions):
+    if len(selected_brands) > 1 and Dimension.BRAND not in dimensions:
+        dimensions = (*dimensions, Dimension.BRAND)
+    where, filter_params = _where(validated_filters)
+    brand_keys = tuple(_brand_key(brand) for brand in selected_brands)
+    brand_placeholders = ", ".join("?" for _ in brand_keys)
+    brand_condition = f"marca_key IN ({brand_placeholders})"
+    query_where = where + (f" AND {brand_condition}" if where else f" WHERE {brand_condition}")
+    query_params = (*filter_params, *brand_keys)
+    grouping_sql = ", ".join(_DIMENSION_COLUMNS[d] for d in dimensions)
+    select_groups = f"{grouping_sql}, " if grouping_sql else ""
+    group_clause = f" GROUP BY {grouping_sql}" if grouping_sql else ""
+    order_clause = f" ORDER BY {grouping_sql}" if grouping_sql else ""
+    return dimensions, query_where, query_params, select_groups, group_clause, order_clause
+
+
+def aggregate_sales(
+    database: str | Path,
+    *,
+    months: Iterable[str],
+    metric: Metric | str = Metric.NET_SALES_COP,
+    filters: QueryFilters | Mapping[str, object] | None = None,
+    group_by: Iterable[Dimension | str] = (),
+    brands: Iterable[str] | None = None,
+) -> SalesTotalResult:
+    """Sum the selected months using the same audited rows as T1/T2."""
+    requested_months = tuple(months)
+    if (not requested_months or not set(requested_months) <= set(ALL_VALID_MONTHS)
+            or len(requested_months) != len(set(requested_months))):
+        raise QueryValidationError("Selecciona meses disponibles y sin repeticiones.")
+    selected_months = tuple(sorted(requested_months))
+    selected_metric = _coerce_metric(metric)
+    dimensions = _coerce_grouping(group_by)
+    metric_column, metric_label = _METRIC_COLUMNS[selected_metric]
+
+    with closing(sqlite3.connect(database)) as connection:
+        connection.row_factory = sqlite3.Row
+        catalog, validated_filters, selected_brands, result_filters = _sales_scope(connection, filters, brands)
+        dimensions, query_where, query_params, select_groups, group_clause, order_clause = (
+            _grouped_sales_scope(validated_filters, selected_brands, dimensions)
+        )
+        month_placeholders = ", ".join("?" for _ in selected_months)
+        records = connection.execute(
+            _BASE_CTES
+            + f"""
+            SELECT {select_groups}
+                   sum({metric_column}) AS total,
+                   count(*) AS observed,
+                   count({metric_column}) AS valid,
+                   count(*) FILTER (WHERE {metric_column} < 0) AS negative
+            FROM eligible{query_where} AND mes IN ({month_placeholders}){group_clause}{order_clause}
+            """,
+            (*query_params, *selected_months),
+        ).fetchall()
+        warnings = _dataset_warnings(connection, validated_filters, selected_brands, months=selected_months)
+        source = connection.execute(
+            "SELECT source_sha256 FROM ingest_runs ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+
+    rows = []
+    for record in records:
+        groups = _record_groups(record, dimensions, catalog)
+        value = _period_value(record["total"], record["observed"], record["valid"])
+        warning_brand = groups.get(Dimension.BRAND.value)
+        if warning_brand is None and len(selected_brands) == 1:
+            warning_brand = "Brío" if selected_brands[0] == "Brio" else selected_brands[0]
+        warning_prefix = f"{warning_brand}: " if warning_brand else ""
+        row_warnings = _period_warnings("La selección", value, record["negative"], metric_label, prefix=warning_prefix)
+        rows.append(SalesTotalRow(groups=groups, value=value, warnings=tuple(row_warnings)))
+    if not any(row.value.observed_rows for row in rows):
+        warnings += ("No hay registros para los meses y filtros seleccionados.",)
+
+    return SalesTotalResult(
+        metric=selected_metric,
+        metric_label=metric_label,
+        filters=result_filters,
+        group_by=tuple(item.value for item in dimensions),
+        rows=tuple(rows),
+        months=selected_months,
+        formula="Suma de valores válidos en los meses seleccionados",
+        source_sha256=source[0] if source else None,
+        warnings=warnings,
+    )
+
+
+def _record_groups(record, dimensions, catalog):
+    canonical_by_key = {_brand_key(brand): brand for brand in catalog}
+    canonical_by_key.setdefault("brio", "Brio")
+    groups = {}
+    for dimension in dimensions:
+        value = str(record[_DIMENSION_COLUMNS[dimension]])
+        groups[dimension.value] = canonical_by_key.get(value, value) if dimension is Dimension.BRAND else value
+    return groups
+
+
+def _period_warnings(label, value, negatives, metric_label, *, prefix=""):
+    warnings = []
+    if value.observed_rows == 0:
+        warnings.append(f"{label} no tiene observaciones para este grupo.")
+    elif value.valid_rows == 0:
+        warnings.append(f"{label} tiene {value.observed_rows} fila(s), pero ningún valor válido de {metric_label}.")
+    elif not value.coverage_complete:
+        warnings.append(
+            f"{label} es parcial: {value.valid_rows} de {value.observed_rows} valores válidos; no se imputaron faltantes."
+        )
+    if negatives:
+        warnings.append(
+            f"{prefix}{label} conserva {negatives} movimiento(s) negativo(s) de {metric_label} con su signo original."
+        )
+    return warnings
 
 
 def compare_periods(
@@ -395,41 +558,17 @@ def compare_periods(
     """
     selected_metric = _coerce_metric(metric)
     dimensions = _coerce_grouping(group_by)
+    if Dimension.MONTH in dimensions:
+        raise QueryValidationError("La agrupación mensual requiere una agregación por meses.")
     metric_column, metric_label = _METRIC_COLUMNS[selected_metric]
 
     with closing(sqlite3.connect(database)) as connection:
         connection.row_factory = sqlite3.Row
-        raw_catalog = tuple(
-            _canonical_brand(str(row[0]))
-            for row in connection.execute(
-                "SELECT DISTINCT trim(marca) FROM sales WHERE trim(marca) <> '' ORDER BY lower(trim(marca))"
-            )
+        scope = _sales_scope(connection, filters, brands)
+        catalog, validated_filters, selected_brands, result_filters = scope
+        dimensions, query_where, query_params, select_groups, group_clause, order_clause = (
+            _grouped_sales_scope(validated_filters, selected_brands, dimensions)
         )
-        catalog = tuple(sorted(set(raw_catalog), key=str.casefold))
-        validated_filters = validate_filters(filters, brand_catalog=catalog or ("Brio",))
-        requested_brand = validated_filters.pop("marca", None)
-        if brands is None:
-            selected_brands = (requested_brand,) if requested_brand is not None else ("Brio",)
-        else:
-            candidates = (brands,) if isinstance(brands, str) else tuple(brands)
-            selected_brands = _validate_brands(candidates, catalog)
-            if requested_brand is not None and requested_brand not in selected_brands:
-                raise QueryValidationError("El filtro brand debe coincidir con la lista de marcas seleccionada.")
-            if requested_brand is not None and len(selected_brands) > 1:
-                raise QueryValidationError("Usa el filtro brand o la lista brands, no ambos a la vez.")
-
-        if len(selected_brands) > 1 and Dimension.BRAND not in dimensions:
-            dimensions = (*dimensions, Dimension.BRAND)
-        where, filter_params = _where(validated_filters)
-        brand_keys = tuple(_brand_key(brand) for brand in selected_brands)
-        brand_placeholders = ", ".join("?" for _ in brand_keys)
-        brand_condition = f"marca_key IN ({brand_placeholders})"
-        query_where = where + (f" AND {brand_condition}" if where else f" WHERE {brand_condition}")
-        query_params = (*filter_params, *brand_keys)
-        grouping_sql = ", ".join(_DIMENSION_COLUMNS[d] for d in dimensions)
-        select_groups = f"{grouping_sql}, " if grouping_sql else ""
-        group_clause = f" GROUP BY {grouping_sql}" if grouping_sql else ""
-        order_clause = f" ORDER BY {grouping_sql}" if grouping_sql else ""
         records = connection.execute(
             _BASE_CTES
             + f"""
@@ -453,13 +592,8 @@ def compare_periods(
         source_sha256 = latest_source[0] if latest_source else None
 
     rows: list[ComparisonRow] = []
-    canonical_by_key = {_brand_key(brand): brand for brand in catalog}
-    canonical_by_key.setdefault("brio", "Brio")
     for record in records:
-        groups = {}
-        for dimension in dimensions:
-            value = str(record[_DIMENSION_COLUMNS[dimension]])
-            groups[dimension.value] = canonical_by_key.get(value, value) if dimension is Dimension.BRAND else value
+        groups = _record_groups(record, dimensions, catalog)
         t1 = _period_value(record["t1_total"], record["t1_observed"], record["t1_valid"])
         t2 = _period_value(record["t2_total"], record["t2_observed"], record["t2_valid"])
         row_warnings: list[str] = []
@@ -467,30 +601,8 @@ def compare_periods(
         if warning_brand is None and len(selected_brands) == 1:
             warning_brand = "Brío" if selected_brands[0] == "Brio" else selected_brands[0]
         warning_prefix = f"{warning_brand}: " if warning_brand else ""
-        if t1.observed_rows == 0:
-            row_warnings.append("T1 no tiene observaciones para este grupo.")
-        elif t1.valid_rows == 0:
-            row_warnings.append(f"T1 tiene {t1.observed_rows} fila(s), pero ningún valor válido de {metric_label}.")
-        elif not t1.coverage_complete:
-            row_warnings.append(
-                f"T1 es parcial: {t1.valid_rows} de {t1.observed_rows} valores válidos; no se imputaron faltantes."
-            )
-        if record["t1_negative"]:
-            row_warnings.append(
-                f"{warning_prefix}T1 conserva {record['t1_negative']} movimiento(s) negativo(s) de {metric_label} con su signo original."
-            )
-        if t2.observed_rows == 0:
-            row_warnings.append("T2 no tiene observaciones para este grupo.")
-        elif t2.valid_rows == 0:
-            row_warnings.append(f"T2 tiene {t2.observed_rows} fila(s), pero ningún valor válido de {metric_label}.")
-        elif not t2.coverage_complete:
-            row_warnings.append(
-                f"T2 es parcial: {t2.valid_rows} de {t2.observed_rows} valores válidos; no se imputaron faltantes."
-            )
-        if record["t2_negative"]:
-            row_warnings.append(
-                f"{warning_prefix}T2 conserva {record['t2_negative']} movimiento(s) negativo(s) de {metric_label} con su signo original."
-            )
+        row_warnings.extend(_period_warnings("T1", t1, record["t1_negative"], metric_label, prefix=warning_prefix))
+        row_warnings.extend(_period_warnings("T2", t2, record["t2_negative"], metric_label, prefix=warning_prefix))
 
         difference = None
         variation = None
@@ -519,9 +631,6 @@ def compare_periods(
             )
         )
 
-    result_filters = dict(validated_filters)
-    if brands is not None or requested_brand is not None:
-        result_filters["marca"] = ", ".join(selected_brands)
     formula = "Diferencia = T2 - T1; variación (%) = (T2 / T1 - 1) × 100"
     return ComparisonResult(
         metric=selected_metric,
