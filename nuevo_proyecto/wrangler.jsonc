@@ -1,0 +1,26 @@
+{
+  "name": "qualachat-brio",
+  "main": "worker.js",
+  "compatibility_date": "2026-11-29",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": {
+    "enabled": true,
+    "traces": { "enabled": true }
+  },
+  "containers": [
+    {
+      "class_name": "QualaChatContainer",
+      "scheduling_policy": "durable_object",
+      "images": { "base": { "dockerfile": "./Dockerfile" } }
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      { "name": "QUALACHAT", "class_name": "QualaChatContainer" }
+    ]
+  },
+  "exports": {
+    "QualaChatContainer": { "type": "durable-object", "storage": "sqlite" }
+  }
+}

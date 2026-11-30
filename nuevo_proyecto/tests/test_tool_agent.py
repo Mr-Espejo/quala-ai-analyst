@@ -41,7 +41,8 @@ def test_agent_chains_sales_calls_and_passes_session_results_to_follow_up(tmp_pa
     adapter = ScriptedGemini([
         {"action": "query_sales", "sales": {"group_by": ["region"]}},
         {"action": "query_sales", "sales": {"group_by": ["channel"], "filters": {"region": "Norte"}}},
-        {"action": "answer", "summary": "Norte cayó [[s1.r2.change]]. Ambos canales están en la segunda tabla."},
+        {"action": "answer", "summary": "Norte cayó [[s1.r2.change]]. Ambos canales están en la segunda tabla.",
+         "suggested_questions": ["¿Y en unidades?", "¿Qué presentación cambió más en Norte?"]},
         {"action": "query_sales", "sales": {"metric": "units", "group_by": ["channel"], "filters": {"region": "Norte"}}},
         {"action": "answer", "summary": "En unidades, el canal moderno registró [[s1.r1.t2]] en T2."},
     ])
@@ -53,11 +54,13 @@ def test_agent_chains_sales_calls_and_passes_session_results_to_follow_up(tmp_pa
     assert adapter.payloads[1]["tool_results"][0]["result"]["rows"][1]["group"] == {"region": "Norte"}
     assert "-3,48%" in first.summary
     assert first.additional_analyses[0].filters == {"region": "Norte"}
+    assert first.suggested_questions == ("¿Y en unidades?", "¿Qué presentación cambió más en Norte?")
 
     followup = chat.ask("¿Y en unidades?", context=first.context)
     assert followup.status is ResponseStatus.ANSWERED
     assert followup.analysis.metric.value == "units"
     assert adapter.payloads[3]["recent_conversation"][-1]["sales"][-1]["filters"] == {"region": "Norte"}
+    assert adapter.payloads[3]["recent_conversation"][-1]["suggested_questions"] == list(first.suggested_questions)
 
 
 def test_agent_revises_unverified_figures_and_can_open_a_retrieved_source(tmp_path):

@@ -11,6 +11,7 @@ from qualachat.agents.protocol import AgentAction
 from qualachat import llm, service
 from qualachat.analytics import ALL_VALID_MONTHS, aggregate_sales, compare_periods, rank_regions
 from qualachat.contracts import (
+    ChatMode,
     EvidenceClaim,
     EvidenceClaimKind,
     EvidenceTopic,
@@ -81,6 +82,10 @@ def test_streamlit_app_renders_without_gemini_key(monkeypatch):
     assert not app.exception
     assert any("QualaChat" in item.value for item in app.title)
     assert any("KIE_API_KEY" in item.value for item in app.info)
+    assert any(item.value == "Fuentes y configuración" for item in app.sidebar.header)
+    assert any(item.label == "Ver detalles del CSV" for item in app.sidebar.expander)
+    assert any(len(item.value) == 64 for item in app.sidebar.code)
+    assert app.sidebar.file_uploader[0].label == "Sube un PDF o DOCX"
 
 
 def test_streamlit_upload_is_session_scoped_searchable_and_removable(monkeypatch):
@@ -184,6 +189,91 @@ def test_streamlit_chat_sends_question_and_renders_answer(monkeypatch):
     assert not app.exception
     assert calls == ["Compara ventas de prueba"]
     assert any("Respuesta simulada" in item.value for item in app.markdown)
+
+
+@pytest.mark.parametrize("question_index", range(3))
+def test_streamlit_examples_submit_once_and_keep_mode_histories_separate(monkeypatch, question_index):
+    calls = []
+
+    def fake_ask(self, question, *, context=None, on_progress=None, mode=ChatMode.BRIO):
+        calls.append((mode, question))
+        return AssistantResponse(
+            status=ResponseStatus.ANSWERED,
+            question=question,
+            summary="Respuesta de ejemplo.",
+            mode=mode,
+        )
+
+    monkeypatch.setattr(AssistantService, "ask", fake_ask)
+    app = AppTest.from_file(str(PROJECT / "app.py"), default_timeout=30).run()
+    brio_questions = [button for button in app.button if button.label.startswith("¿")]
+    assert len(brio_questions) == 3
+    question = brio_questions[question_index].label
+    brio_questions[question_index].click().run()
+
+    assert not app.exception
+    assert calls == [(ChatMode.BRIO, question)]
+    assert app.session_state.qualachat_messages[0]["content"] == question
+    assert any(item.value == "Respuesta de ejemplo." for item in app.markdown)
+    assert not any(button.label.startswith("¿") for button in app.button)
+
+    app.radio(key="qualachat_mode_selector").set_value(ChatMode.COMPARE_BRANDS.value).run()
+    compare_questions = [button for button in app.button if button.label.startswith("¿")]
+    assert len(compare_questions) == 3
+    compare_question = compare_questions[question_index].label
+    compare_questions[question_index].click().run()
+
+    assert not app.exception
+    assert calls == [(ChatMode.BRIO, question), (ChatMode.COMPARE_BRANDS, compare_question)]
+    assert app.session_state.qualachat_messages[0]["content"] == compare_question
+    assert any(item.value == "Respuesta de ejemplo." for item in app.markdown)
+    app.radio(key="qualachat_mode_selector").set_value(ChatMode.BRIO.value).run()
+    assert app.session_state.qualachat_messages[0]["content"] == question
+    assert len(calls) == 2
+
+
+def test_streamlit_follow_up_button_sends_question_with_latest_answer_context(monkeypatch):
+    first_question = "¿Qué región tuvo la mayor caída?"
+    follow_up_question = "¿En qué canal se sintió más la caída de Sur?"
+    previous_suggestion = "¿Se ve algo parecido en Norte?"
+    new_suggestion = "¿La caída de Sur se concentra en alguna presentación?"
+    calls = []
+
+    def fake_ask(self, question, *, context=None, on_progress=None):
+        calls.append((question, context.last_question))
+        if question == first_question:
+            analysis = rank_regions(self.database, filters={"brand": "Brío"})
+            suggestions = (follow_up_question, "En que canal se sintio mas la caida de sur?", previous_suggestion)
+        else:
+            analysis = compare_periods(
+                self.database, filters={"brand": "Brío", "region": "Sur"}, group_by=("channel",),
+            )
+            suggestions = (first_question, previous_suggestion, new_suggestion)
+        return AssistantResponse(
+            status=ResponseStatus.ANSWERED,
+            question=question,
+            summary="Análisis de ventas de Brío.",
+            analysis=analysis,
+            context=SessionContext(last_question=question),
+            suggested_questions=suggestions,
+        )
+
+    monkeypatch.setattr(AssistantService, "ask", fake_ask)
+    app = AppTest.from_file(str(PROJECT / "app.py"), default_timeout=30).run()
+    app.chat_input[0].set_value(first_question).run()
+
+    assert [button.label for button in app.button if button.label.endswith("?")] == [
+        follow_up_question, previous_suggestion,
+    ]
+    follow_up = next(button for button in app.button if button.label == follow_up_question)
+    follow_up.click().run()
+
+    assert not app.exception
+    assert calls == [(first_question, None), (follow_up_question, first_question)]
+    assert [item["role"] for item in app.session_state.qualachat_messages] == [
+        "user", "assistant", "user", "assistant",
+    ]
+    assert [button.label for button in app.button if button.label.endswith("?")] == [new_suggestion]
 
 
 def test_streamlit_chat_ignores_whitespace_only_prompt(monkeypatch):
@@ -297,6 +387,9 @@ def test_streamlit_chat_shows_figures_coverage_and_citation_with_the_answer(monk
     assert not app.exception
     table = app.dataframe[0].value
     assert list(table["Región"]) == ["Sur", "Centro", "Occidente", "Norte", "Oriente"]
+    assert any(item.value == "Mayor caída · Sur" for item in app.subheader)
+    assert any(item.value == "-30,27%" for item in app.metric)
+    assert {"Ver cálculo", "Ver fuentes del ranking"} <= {item.label for item in app.expander}
     assert table.iloc[0]["Variación"] == "-30,27%"
     assert table.iloc[0]["Cobertura T2"] == "78/79 · parcial"
     assert any("Sur · cobertura T2 parcial: 78/79" in item.value for item in app.warning)
@@ -548,23 +641,39 @@ def test_failed_retry_keeps_partial_tables_and_surfaces_provider_error(monkeypat
     assert len(app.dataframe) >= 1
 
 
-def test_streamlit_charts_comparison_result_from_backend_rows(monkeypatch):
-    def fake_ask(self, question, *, context=None, on_progress=None):
+@pytest.mark.parametrize(
+    ("mode", "group_by", "summary"),
+    [
+        (ChatMode.BRIO, ("channel",), "El canal moderno y el tradicional evolucionaron de forma distinta."),
+        (ChatMode.COMPARE_BRANDS, ("brand",), "La brecha entre las marcas cambió en el segundo trimestre."),
+    ],
+)
+def test_streamlit_charts_comparison_result_from_backend_rows(monkeypatch, mode, group_by, summary):
+    def fake_ask(self, question, *, context=None, on_progress=None, mode=ChatMode.BRIO):
         return AssistantResponse(
             status=ResponseStatus.ANSWERED,
             question=question,
-            summary="Comparación por canal.",
-            analysis=compare_periods(self.database, group_by=("channel",)),
+            summary=summary,
+            analysis=compare_periods(self.database, group_by=group_by),
+            mode=mode,
         )
 
     monkeypatch.setattr(AssistantService, "ask", fake_ask)
     app = AppTest.from_file(str(PROJECT / "app.py"), default_timeout=30).run()
-    app.chat_input[0].set_value("Compara ventas por canal").run()
+    app.radio(key="qualachat_mode_selector").set_value(mode.value).run()
+    app.chat_input[0].set_value("Compara las ventas entre T1 y T2").run()
 
     assert not app.exception
     assert len(app.get("vega_lite_chart")) == 1
+    assert any(item.value == "Hallazgo principal" for item in app.subheader)
+    assert sum(item.value == summary for item in app.markdown) == 1
     assert any("T1 frente a T2" in item.value for item in app.subheader)
     assert any("Venta neta (COP)" in item.value for item in app.caption)
+    assert {"Ver cálculo", "Ver fuentes de ventas"} <= {item.label for item in app.expander}
+    suggestions = [button.label for button in app.button if button.label.startswith("¿")]
+    dimension = "región" if mode is ChatMode.BRIO else "canal"
+    assert f"¿Y si desglosamos este mismo resultado por {dimension}?" in suggestions
+    assert ("¿Qué dice el reporte comercial de Brío sobre este resultado?" in suggestions) == (mode is ChatMode.BRIO)
 
 
 def test_streamlit_charts_monthly_sales_result_from_backend_rows(monkeypatch):

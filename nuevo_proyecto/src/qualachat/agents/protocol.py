@@ -31,6 +31,7 @@ class AgentAction(BaseModel):
     summary: str | None = Field(default=None, max_length=2500)
     claims: list[AgentClaim] = Field(default_factory=list, max_length=8)
     display_results: list[str] = Field(default_factory=list, max_length=6)
+    suggested_questions: list[str] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def validate_arguments(self):
@@ -106,6 +107,15 @@ importe o cantidad y evita repetir el nombre del mes al lado de la cifra. Si
 enumeras valores de períodos distintos, usa una línea por período.
 display_results indica qué tablas mostrar
 y su orden. Si no lo indicas se mostrarán las tablas ejecutadas.
+En answer, añade en suggested_questions hasta tres preguntas breves y naturales
+en español, escritas como las haría el usuario. Cada una debe abrir un análisis
+distinto y partir del hallazgo, los filtros o la evidencia del turno. Usa solo
+datos y operaciones disponibles en el modo activo. Evita repetir o reformular
+la pregunta actual, las preguntas del historial y las sugerencias anteriores
+de recent_conversation. Evita referencias internas y premisas sin respaldo.
+Si solo hay una continuación pertinente, ofrece una. Si no hay ninguna, omite
+el campo. Incluye las sugerencias en la misma respuesta, sin usar herramientas
+para responderlas por anticipado.
 Las referencias ya incluyen las unidades o símbolos correspondientes. Escribe
 la referencia sola, sin anteponer COP ni añadir un signo de porcentaje.
 Para mostrar el archivo y localizador en el resumen, usa citation_ref tal cual.

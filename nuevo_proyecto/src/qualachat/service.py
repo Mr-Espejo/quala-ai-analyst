@@ -113,6 +113,7 @@ class AssistantResponse:
     duration_ms: int = 0
     completed_at_utc: str = ""
     mode: ChatMode = ChatMode.BRIO
+    suggested_questions: tuple[str, ...] | None = None
 
 
 class IntentAdapter(Protocol):

@@ -11,7 +11,10 @@ from qualachat.contracts import ChatMode, SessionContext
 from qualachat.documents import extract_uploaded_document
 from qualachat.llm import check_provider_connection, configured_provider
 from qualachat.service import AssistantResponse, AssistantService, ResponseStatus
-from qualachat.ui import render_quality_panel, render_response
+from qualachat.ui import follow_up_questions, render_quality_panel, render_response
+
+
+CHAT_AVATARS = {"user": ":material/person:", "assistant": ":material/analytics:"}
 
 
 st.set_page_config(
@@ -28,6 +31,82 @@ st.markdown(
     [data-testid="stDeployButton"],
     .stAppDeployButton {
         display: none !important;
+    }
+    [data-testid="stChatMessage"] {
+        background: transparent;
+        align-items: flex-start;
+        padding: 0;
+    }
+    [data-testid="stChatMessageContent"] {
+        min-width: 0;
+        padding: 0.75rem 1rem;
+        overflow-wrap: anywhere;
+    }
+    [data-testid="stChatMessage"]:has(> [aria-label="Chat message from user"]) {
+        flex-direction: row-reverse;
+    }
+    [data-testid="stChatMessageContent"][aria-label="Chat message from user"] {
+        flex: 0 1 auto;
+        width: fit-content;
+        max-width: min(42rem, 78%);
+        background: rgba(8, 125, 114, 0.13);
+        border: 1px solid rgba(8, 125, 114, 0.24);
+        border-radius: 1.125rem 0.375rem 1.125rem 1.125rem;
+    }
+    [data-testid="stChatMessageContent"][aria-label="Chat message from assistant"] {
+        background: rgba(115, 130, 137, 0.055);
+        border: 1px solid rgba(115, 130, 137, 0.24);
+        border-left: 2px solid #087D72;
+        border-radius: 0.375rem 1.125rem 1.125rem 1.125rem;
+    }
+    [data-testid="stChatMessage"] > [data-testid="stChatMessageAvatarCustom"] {
+        background-color: rgba(8, 125, 114, 0.12);
+        border-radius: 50%;
+    }
+    @media (max-width: 600px) {
+        [data-testid="stChatMessageContent"] {
+            padding: 0.625rem 0.75rem;
+        }
+        [data-testid="stChatMessageContent"][aria-label="Chat message from user"] {
+            max-width: 86%;
+        }
+    }
+    [data-testid="stStatusWidgetRunningIcon"],
+    .st-key-qualachat_pending [data-testid="stChatMessageAvatarCustom"] {
+        display: grid;
+        place-items: center;
+    }
+    [data-testid="stStatusWidgetRunningIcon"] > *,
+    .st-key-qualachat_pending [data-testid="stChatMessageAvatarCustom"] > * {
+        display: none;
+    }
+    [data-testid="stStatusWidgetRunningIcon"]::after,
+    .st-key-qualachat_pending [data-testid="stChatMessageAvatarCustom"]::after {
+        content: "";
+        box-sizing: border-box;
+        width: 1.125rem;
+        height: 1.125rem;
+        border: 2px solid rgba(8, 125, 114, 0.28);
+        border-top-color: #087D72;
+        border-radius: 50%;
+        animation: qualachat-spin 0.8s linear infinite;
+    }
+    @keyframes qualachat-spin {
+        to { transform: rotate(360deg); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        [data-testid="stStatusWidgetRunningIcon"]::after,
+        .st-key-qualachat_pending [data-testid="stChatMessageAvatarCustom"]::after {
+            animation: none;
+        }
+    }
+    :is(.st-key-qualachat_examples, .st-key-qualachat_followups) [data-testid="stBaseButton-secondary"] {
+        min-height: 4.25rem;
+        text-align: left;
+        justify-content: flex-start;
+    }
+    :is(.st-key-qualachat_examples, .st-key-qualachat_followups) [data-testid="stBaseButton-secondary"]:is(:hover, :focus-visible) {
+        border-color: #087D72;
     }
     </style>
     """,
@@ -78,15 +157,34 @@ st.session_state.setdefault("qualachat_upload_widget_version", 0)
 
 MODE_LABELS = {
     ChatMode.BRIO.value: "Brío",
-    ChatMode.COMPARE_BRANDS.value: "Comparar marcas",
+    ChatMode.COMPARE_BRANDS.value: "Multimarca",
 }
-mode_key = st.sidebar.radio(
-    "Modo de análisis",
-    options=tuple(MODE_LABELS),
-    format_func=lambda value: MODE_LABELS[value],
-    key="qualachat_mode_selector",
-)
-mode = ChatMode(mode_key)
+EXAMPLE_QUESTIONS = {
+    ChatMode.BRIO: (
+        "¿Dónde cayó más Brío entre T1 y T2?",
+        "¿Qué cambió por canal para Brío entre T1 y T2?",
+        "¿Coinciden el reporte y las ventas de Brío por región?",
+    ),
+    ChatMode.COMPARE_BRANDS: (
+        "¿Brío cayó más que Luma entre T1 y T2?",
+        "¿Cómo variaron las ventas de Brío y Luma en el canal moderno entre T1 y T2?",
+        "¿Cómo cambiaron las unidades vendidas de Brío y Luma entre T1 y T2?",
+    ),
+}
+
+with st.container(border=True):
+    heading, selector = st.columns([2, 1], vertical_alignment="center")
+    with heading:
+        st.title("QualaChat")
+        st.caption("Análisis comercial · T1 → T2 2026")
+    with selector:
+        mode = ChatMode(st.radio(
+            "Modo de análisis",
+            options=tuple(MODE_LABELS),
+            format_func=MODE_LABELS.__getitem__,
+            horizontal=True,
+            key="qualachat_mode_selector",
+        ))
 
 if "qualachat_messages_by_mode" not in st.session_state:
     st.session_state.qualachat_messages_by_mode = {
@@ -122,84 +220,91 @@ st.session_state.qualachat_retry = retries_by_mode.get(mode.value)
 
 
 with st.sidebar:
-    st.header("Paquete cargado")
-    try:
-        resources = _load_resources()
-        st.success(f"Ventas listas · {resources.ingest.row_count:,} filas fuente".replace(",", "."))
-        st.caption(f"Documentos indexados: {len(resources.corpus)} fragmentos")
-        st.caption(f"CSV SHA-256: `{resources.ingest.source_sha256}`")
-        if mode is ChatMode.COMPARE_BRANDS:
-            st.caption("Marcas del CSV: " + ", ".join(brand_catalog(resources.database)))
-    except Exception:
-        st.error("No se pudo preparar el paquete local. Revisa data/sources y ejecuta scripts/ingest.py.")
-        st.stop()
+    st.header("Fuentes y configuración")
+    with st.container(border=True):
+        st.subheader("Datos de ventas")
+        try:
+            resources = _load_resources()
+            row_count = f"{resources.ingest.row_count:,}".replace(",", ".")
+            st.caption(f"{row_count} filas en el archivo de ventas")
+            if mode is ChatMode.COMPARE_BRANDS:
+                st.caption("Marcas disponibles · " + ", ".join(brand_catalog(resources.database)))
+            with st.expander("Ver detalles del CSV"):
+                st.caption("Archivo · `02_Ventas_2026.csv`")
+                st.caption("Huella SHA-256 para verificar el archivo.")
+                st.code(resources.ingest.source_sha256, language=None, wrap_lines=True)
+        except Exception:
+            st.error("No pudimos cargar los datos de ventas. Revisa los archivos en data/sources y vuelve a cargar la app.")
+            st.stop()
 
-    st.divider()
-    st.subheader("Investigación nueva")
-    upload_key = f"qualachat_document_upload_{st.session_state.qualachat_upload_widget_version}"
-    uploaded_file = st.file_uploader(
-        "Sube un PDF o DOCX",
-        type=["pdf", "docx"],
-        accept_multiple_files=False,
-        key=upload_key,
-        help="El archivo y sus fragmentos viven solo en esta sesión; máximo 20 MiB.",
-    )
-    if uploaded_file is not None:
-        uploaded_bytes = uploaded_file.getvalue()
-        upload_digest = hashlib.sha256(uploaded_bytes).hexdigest()
-        current_document = st.session_state.get("qualachat_uploaded_document")
-        if current_document is None or current_document.get("sha256") != upload_digest:
-            try:
-                chunks = tuple(extract_uploaded_document(uploaded_file.name, uploaded_bytes))
-                st.session_state.qualachat_uploaded_document = {
-                    "name": uploaded_file.name,
-                    "sha256": upload_digest,
-                    "bytes": uploaded_bytes,
-                    "chunks": chunks,
-                    "error": None,
-                }
-            except ValueError as exc:
-                st.session_state.qualachat_uploaded_document = {
-                    "name": uploaded_file.name,
-                    "sha256": upload_digest,
-                    "chunks": (),
-                    "error": str(exc),
-                }
-    current_document = st.session_state.get("qualachat_uploaded_document")
-    if current_document:
-        if current_document.get("error"):
-            st.error(f"No se procesó {current_document['name']}: {current_document['error']}")
-        else:
-            st.success(f"Procesado · {len(current_document['chunks'])} fragmentos disponibles")
-            st.caption(current_document["name"])
-        st.button(
-            "Retirar documento",
-            key="qualachat_remove_uploaded_document",
-            on_click=_remove_uploaded_document,
-            use_container_width=True,
+    with st.container(border=True):
+        st.subheader("Añadir un documento")
+        st.caption("El chat podrá consultar el documento durante esta sesión.")
+        upload_key = f"qualachat_document_upload_{st.session_state.qualachat_upload_widget_version}"
+        uploaded_file = st.file_uploader(
+            "Sube un PDF o DOCX",
+            type=["pdf", "docx"],
+            accept_multiple_files=False,
+            key=upload_key,
+            help="Tamaño máximo: 20 MB.",
         )
-    else:
-        st.caption("No hay una investigación nueva en esta sesión.")
+        if uploaded_file is not None:
+            uploaded_bytes = uploaded_file.getvalue()
+            upload_digest = hashlib.sha256(uploaded_bytes).hexdigest()
+            current_document = st.session_state.get("qualachat_uploaded_document")
+            if current_document is None or current_document.get("sha256") != upload_digest:
+                try:
+                    chunks = tuple(extract_uploaded_document(uploaded_file.name, uploaded_bytes))
+                    st.session_state.qualachat_uploaded_document = {
+                        "name": uploaded_file.name,
+                        "sha256": upload_digest,
+                        "bytes": uploaded_bytes,
+                        "chunks": chunks,
+                        "error": None,
+                    }
+                except ValueError as exc:
+                    st.session_state.qualachat_uploaded_document = {
+                        "name": uploaded_file.name,
+                        "sha256": upload_digest,
+                        "chunks": (),
+                        "error": str(exc),
+                    }
+        current_document = st.session_state.get("qualachat_uploaded_document")
+        if current_document:
+            if current_document.get("error"):
+                st.error(f"No pudimos leer {current_document['name']}. {current_document['error']}")
+            else:
+                st.success(f"Procesado · {len(current_document['chunks'])} fragmentos disponibles")
+                st.caption(current_document["name"])
+            st.button(
+                "Retirar documento",
+                key="qualachat_remove_uploaded_document",
+                on_click=_remove_uploaded_document,
+                use_container_width=True,
+            )
+
+    with st.container(border=True):
+        st.subheader("Conexión del asistente")
+        provider = configured_provider()
+        if provider == "Gemini":
+            st.success("Gemini configurado para esta sesión")
+        elif provider == "Kie.ai":
+            st.success("Gemini configurado mediante Kie.ai")
+        else:
+            st.info("Falta conectar el asistente. Agrega una clave en el archivo .env: GEMINI_API_KEY, GOOGLE_API_KEY o KIE_API_KEY.")
+        if provider:
+            if st.button("Comprobar proveedor", width="stretch"):
+                with st.spinner("Enviando una consulta de prueba…"):
+                    st.session_state.qualachat_provider_check = check_provider_connection()
+            result = st.session_state.get("qualachat_provider_check")
+            if result is None:
+                st.caption("Conexión sin comprobar. El botón envía una consulta de prueba.")
+            else:
+                level, message = result
+                getattr(st, level)(message)
 
     st.divider()
-    provider = configured_provider()
-    if provider == "Gemini":
-        st.success("Gemini configurado para esta sesión")
-    elif provider == "Kie.ai":
-        st.success("Gemini configurado mediante Kie.ai")
-    else:
-        st.info("Configura GEMINI_API_KEY/GOOGLE_API_KEY o KIE_API_KEY para habilitar el chat.")
-    if provider:
-        if st.button("Comprobar proveedor", width="stretch"):
-            with st.spinner("Enviando una consulta de prueba…"):
-                st.session_state.qualachat_provider_check = check_provider_connection()
-        result = st.session_state.get("qualachat_provider_check")
-        if result is None:
-            st.caption("Conexión sin comprobar. La comprobación usa una solicitud del modelo.")
-        else:
-            level, message = result
-            getattr(st, level)(message)
-    if st.button("Limpiar conversación", use_container_width=True):
+    if st.button("Limpiar conversación", width="stretch", help=f"Borra el historial de {MODE_LABELS[mode.value]}."):
         messages_by_mode[mode.value] = []
         contexts_by_mode[mode.value] = SessionContext(mode=mode)
         retries_by_mode.pop(mode.value, None)
@@ -208,28 +313,42 @@ with st.sidebar:
         st.session_state.pop("qualachat_retry", None)
         st.rerun()
 
-st.title(f"QualaChat · {MODE_LABELS[mode.value]}")
-if mode is ChatMode.BRIO:
-    st.caption("Consulta el desempeño de Brío y contrasta los resultados con la evidencia del paquete.")
-else:
-    st.caption("Compara las marcas disponibles en el CSV. El reporte y la investigación del paquete corresponden a Brío.")
-
+example_prompt = None
 if not messages:
-    with st.chat_message("assistant"):
+    with st.container(key="qualachat_examples"):
         if mode is ChatMode.BRIO:
-            st.markdown("Puedo comparar **T1 (enero–marzo)** con **T2 (abril–junio)**, desglosar por canal o presentación y revisar qué respaldan los documentos.")
-            st.caption("Prueba: «¿Cuál región tuvo la mayor caída y qué dice el reporte?»")
-            st.caption("Después puedes continuar con «¿Y en el canal moderno?»")
+            st.subheader("Desempeño de Brío")
+            st.caption("Consulta ventas por región o canal y contrasta los resultados con el reporte comercial.")
         else:
-            st.markdown("Puedo comparar marcas por venta neta en COP o unidades, con desglose por región, canal o presentación.")
-            st.caption("Prueba: «¿Brío cayó más que Luma entre T1 y T2?» y luego «¿Y si lo medimos en unidades en el canal moderno?»")
+            st.subheader("Comparación de marcas")
+            st.caption("Compara las marcas del CSV por venta neta en COP o por unidades vendidas.")
+        for column, question in zip(st.columns(3), EXAMPLE_QUESTIONS[mode], strict=True):
+            if column.button(question, width="stretch"):
+                example_prompt = question
 
-for message in messages:
-    with st.chat_message(message["role"]):
+for index, message in enumerate(messages):
+    with st.chat_message(message["role"], avatar=CHAT_AVATARS[message["role"]]):
         if message["role"] == "user":
             st.markdown(message["content"])
         else:
-            render_response(message["response"])
+            response = message["response"]
+            render_response(response)
+            if index == len(messages) - 1:
+                previous_questions = []
+                for previous in messages[:-1]:
+                    if previous["role"] == "user":
+                        previous_questions.append(previous["content"])
+                    else:
+                        previous_questions.extend(previous["response"].suggested_questions or ())
+                suggestions = follow_up_questions(response, previous_questions)
+                if suggestions:
+                    with st.container(key="qualachat_followups"):
+                        st.caption("Preguntas de seguimiento")
+                        for column, question in zip(st.columns(len(suggestions)), suggestions, strict=True):
+                            if column.button(
+                                question, key=f"followup_{mode.value}_{index}_{question}", width="stretch",
+                            ):
+                                example_prompt = question
 
 render_quality_panel()
 
@@ -239,19 +358,21 @@ prompt_label = (
     "Pregunta sobre ventas y evidencia de Brío…"
     if mode is ChatMode.BRIO else "Pregunta sobre las marcas del CSV…"
 )
-prompt = (st.chat_input(prompt_label) or "").strip()
+typed_prompt = st.chat_input(prompt_label)
+prompt = (example_prompt or typed_prompt or "").strip()
 if prompt:
     messages.append({"role": "user", "content": prompt})
     retry = (prompt, context)
     retries_by_mode[mode.value] = retry
     st.session_state.qualachat_retry = retry
-    with st.chat_message("user"):
+    with st.chat_message("user", avatar=CHAT_AVATARS["user"]):
         st.markdown(prompt)
 
 if prompt or retry_requested:
     question, original_context = retry
     progress_state = {"partial_response": None}
-    with st.chat_message("assistant"):
+    pending = st.container(key="qualachat_pending")
+    with pending.chat_message("assistant", avatar=":material/progress_activity:"):
         progress_slot = st.empty()
         partial_slot = st.empty()
 

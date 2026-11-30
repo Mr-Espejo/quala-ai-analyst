@@ -1,0 +1,16 @@
+**
+!Dockerfile
+!pyproject.toml
+!requirements.lock.txt
+!app.py
+!src/
+!src/**
+**/__pycache__/
+**/*.py[cod]
+!data/
+!data/sources/
+!data/sources/**
+!.streamlit/
+!.streamlit/config.toml
+**/.env*
+**/secrets.toml

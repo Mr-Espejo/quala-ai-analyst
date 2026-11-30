@@ -717,6 +717,15 @@ class AgentGraphRuntime:
             "Se muestran los cálculos disponibles." if comparisons
             else "No se pudo completar la consulta."
         )
+        decision = state.get("agent_action")
+        suggested_questions = None
+        if response_status is ResponseStatus.ANSWERED:
+            candidates = decision.suggested_questions if decision and decision.action == "answer" else ()
+            suggested_questions = tuple(dict.fromkeys(
+                question for candidate in candidates
+                if (question := " ".join(candidate.split())).endswith("?")
+                and len(question) <= 160 and "[[" not in question
+            ))[:3]
         if response_status is ResponseStatus.ANSWERED or (
             response_status is ResponseStatus.PARTIAL and comparisons
         ):
@@ -733,6 +742,7 @@ class AgentGraphRuntime:
                     "question": self.question[:1000],
                     "summary": selected_summary[:1500],
                     "sales": sales_history[-3:],
+                    "suggested_questions": list(suggested_questions or ()),
                 }][-3:],
             )
         return AssistantResponse(
@@ -762,6 +772,7 @@ class AgentGraphRuntime:
             duration_ms=round((perf_counter() - self.started) * 1000),
             completed_at_utc=datetime.now(timezone.utc).isoformat(timespec="seconds"),
             mode=self.mode,
+            suggested_questions=suggested_questions,
         )
 
     def finalize(self, state: dict[str, Any]) -> dict[str, Any]:
