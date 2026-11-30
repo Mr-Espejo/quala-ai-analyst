@@ -5,7 +5,7 @@
 Fuente: `data/sources/02_Ventas_2026.csv`; filas de datos: **4,000**; SHA-256: `05a505ecdee72a7e7ad810f81a45d1438856d8c68224f6d8862edb533cf7719a`.
 La referencia se calcula con Python estándar (`csv`, `decimal`), sin llamar al futuro motor. Cada fila conserva su número físico de origen; el detalle de anomalías está en `filas_con_alertas.csv`.
 
-Comando desde `nuevo_proyecto`: `python auditoria/auditar_ventas.py` (usa por defecto `data/sources/02_Ventas_2026.csv`; acepta `--csv RUTA`).
+Comando desde la raíz del repositorio: `python auditoria/auditar_ventas.py` (usa por defecto `data/sources/02_Ventas_2026.csv`; acepta `--csv RUTA`).
 
 ## Esquema y cobertura
 

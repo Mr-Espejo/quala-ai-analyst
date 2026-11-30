@@ -8,7 +8,7 @@
 
 ## Resultado
 
-Desde `nuevo_proyecto`, con el entorno del proyecto:
+Desde la raíz del repositorio, con el entorno del proyecto:
 
 - `.\.venv\Scripts\python.exe -m pytest -q tests/test_app.py` · 10 pruebas aprobadas.
 - `.\.venv\Scripts\python.exe -m pytest -q` · 87 pruebas aprobadas en 11,46 segundos.

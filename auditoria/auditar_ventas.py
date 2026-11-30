@@ -397,7 +397,7 @@ def write_report(data: dict[str, Any], report_path: Path) -> None:
         f"Fuente: `{displayed_source}`; filas de datos: **{len(rows):,}**; SHA-256: `{data['digest']}`.",
         "La referencia se calcula con Python estándar (`csv`, `decimal`), sin llamar al futuro motor. "
         "Cada fila conserva su número físico de origen; el detalle de anomalías está en `filas_con_alertas.csv`.", "",
-        "Comando desde `nuevo_proyecto`: `python auditoria/auditar_ventas.py` (usa por defecto `data/sources/02_Ventas_2026.csv`; acepta `--csv RUTA`).", "",
+        "Comando desde la raíz del repositorio: `python auditoria/auditar_ventas.py` (usa por defecto `data/sources/02_Ventas_2026.csv`; acepta `--csv RUTA`).", "",
         "## Esquema y cobertura", "",
         f"Campos recibidos: `{', '.join(fields)}`. Esquema esperado coincide: **{not data['missing_fields'] and fields == EXPECTED_FIELDS}**.",
         "", "| Campo | Faltantes | Valores únicos | Observaciones |", "|---|---:|---:|---|"

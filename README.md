@@ -25,11 +25,11 @@ El proyecto se puede ejecutar en Windows, macOS o Linux. Para el proveedor direc
 
 ## Obtener el proyecto
 
-Clona el repositorio y entra a la carpeta de la aplicación:
+Clona el repositorio y entra a su raíz:
 
 ```bash
 git clone https://github.com/Mr-Espejo/quala-ai-analyst.git
-cd quala-ai-analyst/nuevo_proyecto
+cd quala-ai-analyst
 ```
 
 ## Crear un entorno limpio
@@ -68,7 +68,7 @@ source .venv/bin/activate
 
 ## Configurar el modelo
 
-Copia `.env.example` a `.env` en la carpeta `nuevo_proyecto` y agrega la clave disponible en tu cuenta:
+Copia `.env.example` a `.env` en la raíz del repositorio y agrega la clave disponible en tu cuenta:
 
 ```dotenv
 GEMINI_API_KEY=tu_clave
@@ -80,7 +80,7 @@ La disponibilidad de modelos y cuotas depende de la cuenta y del proveedor. Cons
 
 ## Ingerir datos y ejecutar el chat
 
-Desde la carpeta `nuevo_proyecto`, ejecuta la ingesta local:
+Desde la raíz del repositorio, ejecuta la ingesta local:
 
 ```bash
 python scripts/ingest.py
@@ -118,7 +118,7 @@ La suite normal usa respuestas simuladas donde corresponde y no requiere una cla
 
 ## Fuentes, datos y reglas
 
-Los archivos del caso están copiados en `data/sources/`. `source_manifest.json` registra sus hashes SHA-256. La auditoría independiente del CSV está en `auditoria/` y la referencia calculada está en `auditoria/referencia_brio.json`.
+El clon incluye los seis archivos del caso en `data/sources/`. `source_manifest.json` registra sus hashes SHA-256. La auditoría independiente del CSV está en `auditoria/` y la referencia calculada está en `auditoria/referencia_brio.json`.
 
 Ambos modos usan el mismo motor y los mismos filtros de calidad. El catálogo de **Comparar marcas** se deriva de los nombres del CSV y el backend valida cada selección. El modo **Brío** fija su alcance en el backend aunque el modelo proponga otra marca. El motor limita las ventas a los meses válidos de enero a junio de 2026, recorta espacios y normaliza variantes de marca y categorías, cuenta una sola copia de IDs exactamente duplicados, excluye IDs conflictivos y no deduplica observaciones por dimensiones. No imputa valores faltantes: los excluye solo de la métrica afectada e informa la cobertura. Conserva los movimientos negativos con su signo y muestra un aviso para la marca o grupo correspondiente. Cada respuesta presenta cifras, filtros, períodos, fórmula, cobertura y fuente; el extracto del reporte puede abrirse desde el contraste. El panel lateral muestra el estado de los insumos y el proveedor; las reglas y la auditoría se consultan en desplegables de la vista del chat.
 

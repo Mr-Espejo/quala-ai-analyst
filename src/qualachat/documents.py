@@ -756,7 +756,7 @@ def load_corpus(source_dir: str | Path | None = None) -> list[EvidenceChunk]:
 
     source_dir must contain the four canonical input files. When omitted, the
     corpus is read from data/sources relative to the project root, so the app
-    can be launched from the nuevo_proyecto folder. PDFs are split by page and
+    can be launched from the repository root. PDFs are split by page and
     evidence ID; Word tables retain row-to-header relationships. The report's
     regional table is also emitted as a normalized Markdown table so region
     and reported variation stay paired during retrieval.
