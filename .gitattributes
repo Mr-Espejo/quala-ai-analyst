@@ -1,0 +1,3 @@
+# Preserve the original bytes recorded in source_manifest.json.
+data/sources/01_Contexto_Negocio.md -text
+data/sources/02_Ventas_2026.csv -text
